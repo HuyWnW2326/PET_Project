@@ -1,0 +1,10 @@
+build/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+
+# Reference manuals (copyrighted, not versioned)
+docs/ref/
