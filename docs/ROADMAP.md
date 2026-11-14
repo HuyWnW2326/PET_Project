@@ -1,0 +1,73 @@
+# ROADMAP.md
+
+Milestones are vertical: each ends with something running on the real board.
+Status codes: `-` not started · `WIP` in progress · `SW` builds clean, not run · `HW` verified on hardware (= done, see CODING_STANDARD 1.1).
+
+Current milestone: **M0**
+
+---
+
+## M0 — Toolchain and boot
+| Item | Status | Notes |
+|---|---|---|
+| Makefile: compile | SW | |
+| Makefile: link, `.elf/.bin/.map`, size | - | |
+| Makefile: `flash`, `debug` (openocd + gdb) | - | scripts in `tools/` |
+| Linker script | SW | never linked yet |
+| `startup.c` | SW | |
+| `vectors.c` | SW | |
+| Blinky on PC13 (bluepill LED) | - | proves startup + vectors + linker |
+
+## M1 — Core and clock
+| Item | Status | Notes |
+|---|---|---|
+| `reg.h` | SW | |
+| `scb_regs.h`, `nvic_regs.h`, `systick_regs.h` | SW | |
+| SCB | SW | |
+| NVIC (`nvic.c`) | SW | |
+| IRQ dispatch (`irq.c`) | SW | |
+| SysTick | SW | |
+| Critical section | - | deferred: needed before data is shared between ISR and main code, at the latest for M3 |
+| `bsp_assert_fail()` | SW | `CONFIG_ASSERT` on |
+| RCC (reference peripheral) | SW | regs, API, driver written; not run on hardware |
+| FLASH | - | scope proposed (read + program/erase + read-only OBR/WRPR; no mass erase, no IRQ, no option-byte writes), awaiting decision |
+| Clock 72 MHz | - | |
+
+## M2 — I/O and debug output
+| Item | Status | Notes |
+|---|---|---|
+| GPIO | - | first multi-instance peripheral: fixes that part of the reference shape |
+| AFIO | - | |
+| EXTI | - | |
+| DBGMCU | - | |
+| USART1 (polling) + minimal printf | - | |
+
+## M3 — uC/OS-II port
+| Item | Status | Notes |
+|---|---|---|
+| Kernel source imported | - | |
+| Port: PendSV, tick, hooks | - | |
+| Two tasks blinking at different rates | - | |
+
+## M4 — Peripherals for the robot
+| Item | Status | Notes |
+|---|---|---|
+| DMA1 | - | |
+| TIM1, TIM2/3/4 (PWM, encoder, input capture) | - | |
+| I2C1/2 | - | check ES096 errata |
+| ADC1/2 | - | battery voltage |
+| USART2/3 | - | |
+
+## M5 — Balance robot application
+| Item | Status | Notes |
+|---|---|---|
+| Board pin map | - | needs hardware info |
+| IMU driver | - | |
+| Motor + encoder drivers | - | |
+| Filter + PID | - | |
+| Tasks and tuning | - | |
+
+## M6 — Remaining peripherals
+SPI1/2, IWDG, WWDG, CRC, CAN, USB.
+
+Out of scope (CODING_STANDARD §1): PWR and low-power modes, RTC, BKP, LSE, CSS, MCO.

@@ -1,0 +1,155 @@
+# ARCHITECTURE.md — STM32F103C8T6 BSP → uC/OS-II → self-balancing robot
+
+This document says **where code goes and how the parts connect**. How code is written is in
+`docs/CODING_STANDARD.md`; progress is in `docs/ROADMAP.md`.
+Same rule as the coding standard: change this document first, then the code.
+
+---
+
+## 1. Goal
+
+1. A bare-metal BSP for the STM32F103C8T6 written from RM0008 / PM0056 (no CMSIS/HAL).
+2. Port uC/OS-II on top of it.
+3. Run a self-balancing robot application on uC/OS-II.
+
+---
+
+## 2. Directory layout
+
+Every layer has the same shape: `include/<namespace>/` for public headers and `src/` for sources.
+The extra namespace directory is what makes `#include "arch/nvic.h"` work.
+
+Current:
+
+```
+Makefile                         single build file for the whole project
+CLAUDE.md                        entry point for AI-assisted sessions
+config/config.h                  all CONFIG_* macros, force-included everywhere
+arch/arm/cortex-m3/
+    include/arch/                reg.h
+                                 scb_regs.h  scb.h
+                                 nvic_regs.h nvic.h
+                                 systick_regs.h systick.h
+                                 irq.h critical.h
+    src/                         scb.c nvic.c systick.c irq.c critical.c
+chip/stm32f103/
+    include/chip/                chip.h (contract with arch), irq.h, memmap.h, peripheral_id.h,
+                                 <peri>_regs.h, <peri>.h
+    src/                         startup.c vectors.c <peri>.c
+    ld/                          stm32f103c8.ld
+lib/
+    include/lib/                 err.h
+    src/                         err.c (bsp_assert_fail)
+docs/                            ARCHITECTURE.md CODING_STANDARD.md ROADMAP.md
+```
+
+Added only when the matching milestone starts (see ROADMAP.md), with the same shape:
+
+```
+tools/                           openocd / gdb scripts (M0)
+os/ucos-ii/                      kernel (unchanged third-party code) + Cortex-M3 port (M3)
+drivers/include/drivers/         external ICs and upper-half (OS-facing) drivers (M4/M5)
+board/<name>/include/board/      pin map, IRQ priority table (M5)
+app/<name>/                      applications: blinky, balance_car
+```
+
+Deliberately **not** present until needed: fault handler file (faults fall into `Default_Handler`),
+host unit tests, split makefiles.
+
+---
+
+## 3. Layers and include rules
+
+> **Pending discussion:** the dependency order of the upper layers (`drivers`, `board`, `os`,
+> `app`). The rules for `arch`, `chip`, `lib` and `config` below are final.
+
+| Layer | Holds | May include |
+|---|---|---|
+| `config` | `CONFIG_*` macros only | nothing; force-included into every file |
+| `lib` | hardware-independent code: error codes, assert, later PID / filters / ring buffer | `lib/*` and standard headers only |
+| `arch` | the **Cortex-M3 core**, usable for any M3 chip: SCB, NVIC, SysTick, IRQ dispatch, critical section, register helpers; later the context switch | `arch/*`, `lib/*`, and **only** `chip/chip.h` from the chip |
+| `chip` | everything tied to the **F103**: linker script, startup, vector table, peripheral registers and lower-half drivers | `arch/*`, `chip/*`, `lib/*` |
+
+- **Contract between arch and chip:** `chip/chip.h` holds the facts the core needs about the
+  chip (`CHIP_NIRQS`, `CHIP_NVIC_PRIO_BITS`). It is the only chip header arch may include, and it
+  includes nothing itself. Any new chip must provide it.
+- `chip/` is the **lower-half**: it talks to registers directly and knows nothing about the RTOS.
+  `drivers/` (later) is the **upper-half**: buffering, blocking calls, OS objects.
+- Frequencies and rates reach `arch` as function parameters (`systick_init(cpu_hz, tick_hz)`),
+  never through `CONFIG_*`, because the core does not know the chip's clock tree.
+
+---
+
+## 4. Boot sequence
+
+1. The core loads SP from `g_vectors[0]` (`_estack`) and jumps to `Reset_Handler` (`startup.c`).
+2. `Reset_Handler` copies `.data` from Flash to RAM and zeroes `.bss`.
+3. `Reset_Handler` calls `main()`. Clock setup (`clock_init()`) is called from `startup.c` once
+   `clock.c` exists.
+4. If `main()` returns, the core loops forever.
+
+### 4.1 Clock frequencies (FINAL)
+
+- Frequencies are chosen **at build time** in `config/config.h` (`CONFIG_SYSCLK_HZ`, ...). Changing
+  the clock while running is not supported.
+- `clock_init()` derives the PLL multiplier, bus prescalers and Flash wait states from those
+  values; values it cannot reach fail at compile time with `#error`.
+- `clock_get_*()` (e.g. `clock_get_hclk()`, `clock_get_pclk1()`) compute the frequency **from the
+  RCC registers**, not from `CONFIG_*`.
+- **No driver hard-codes a frequency.** Every driver asks `clock_get_*()` in its init (baud rate,
+  timer prescaler, I2C timing, SysTick reload), so a new `CONFIG_SYSCLK_HZ` needs no other edit.
+
+---
+
+## 5. Interrupt handling (FINAL: dispatch table, "option B")
+
+Responsibilities are split over two arch files:
+
+| File | Role |
+|---|---|
+| `nvic.c` / `"arch/nvic.h"` | NVIC registers only: enable, disable, pending, active, priority |
+| `irq.c` / `"arch/irq.h"` | Software dispatch: handler table, `irq_attach()` / `irq_detach()`, `irq_common_handler()`, hooks |
+
+- System exceptions (Reset, NMI, HardFault, MemManage, BusFault, UsageFault, SVC, DebugMon, PendSV, SysTick) point **directly** to their own handlers, with no dispatch.
+- Every external IRQ (the 43 interrupts of the F103) points to **one common function**, `irq_common_handler`. It reads `SCB->ICSR` (VECTACTIVE), subtracts 16 to get the IRQ number, and calls `g_irq_table[n].handler(n, arg)`.
+- `g_irq_table` is private to `irq.c` (`static`, sized `CHIP_NIRQS`); each entry holds a handler and an `arg` pointer. `vectors.c` includes `"arch/irq.h"` for `irq_common_handler` and does not declare it locally.
+- The `irq` argument of every `irq_*` and `nvic_*` function counts external interrupts only (`IRQ_WWDG = 0`). The offset of 16 is applied in exactly one place: `irq_common_handler`, when it converts VECTACTIVE to an IRQ number.
+- Registration uses `irq_attach(irq, handler, arg)` / `irq_detach(irq)`. Registering does **not** enable the interrupt; enabling is a separate call (`nvic_enable_irq`). Peripheral code calls these inside its init; it does not write its own `xxx_IRQHandler`.
+- Handler type: `typedef int (*irq_handler_t)(int irq, void *arg);`
+- IRQ with no registered handler: `irq_unhandled(irq)` (infinite loop, with a log if debug is enabled).
+- Fault exceptions without a handler are weak aliases of `Default_Handler` (infinite loop; inspect with GDB). A dedicated fault handler is added only when needed.
+- SysTick and PendSV are not dispatched. PendSV will be written in assembly when uC/OS-II is ported; until then it is a weak alias of `Default_Handler`. The other system handlers without an implementation (for example SVC) are weak aliases of `Default_Handler` too.
+- `systick.c` provides a weak `SysTick_Handler` that increments `g_systick_ticks`; the RTOS port overrides it. `vectors.c` declares `SysTick_Handler` without an alias, so the weak definition is not shadowed.
+- In `vectors.c` the table is `static const void *const g_vectors[]`, kept by the `used` attribute and the linker script's `KEEP`. Weak aliases and the section attribute use the file-local macros `WEAK_ALIAS(target)` and `ISR_VECTOR_SECTION`.
+
+Flow of one external interrupt:
+
+```
+peripheral IRQ → g_vectors[16 + n] = irq_common_handler        (irq.c)
+               → irq_enter_hook()
+               → g_irq_table[n].handler(n, arg)                 (registered by the peripheral's init)
+               → irq_exit_hook()
+```
+
+---
+
+## 6. uC/OS-II integration points
+
+The BSP stays independent of the OS; the port plugs in through these points only:
+
+| Point | Defined in | Default | uC/OS-II port |
+|---|---|---|---|
+| `irq_enter_hook()` / `irq_exit_hook()` | `irq.c` (weak) | empty | `OSIntEnter()` / `OSIntExit()` |
+| `SysTick_Handler` | `systick.c` (weak) | tick counter | `OSTimeTick()` |
+| `PendSV_Handler` | `vectors.c` (weak alias) | `Default_Handler` | context switch (assembly) |
+| PendSV / SysTick priority | `scb_set_exception_priority()` | — | lowest (0xF0) |
+| Tick rate | `CONFIG_TICK_RATE_HZ` | 1000 | `OS_TICKS_PER_SEC` |
+
+---
+
+## 7. Reference peripheral
+
+**RCC** (`rcc_regs.h`, `rcc.h`, `rcc.c`) is the reference shape. Every later peripheral copies
+its structure: file order, header layout, naming, how registers are touched and how errors are
+returned. What RCC cannot show (several instances, an interrupt handler) is fixed by the first
+peripheral that needs it (GPIO for instances, EXTI/USART for interrupts) and added here.
