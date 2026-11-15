@@ -37,8 +37,9 @@ Current milestone: **M0**
 ## M2 — I/O and debug output
 | Item | Status | Notes |
 |---|---|---|
-| GPIO | - | first multi-instance peripheral: fixes that part of the reference shape |
-| AFIO | - | |
+| GPIO | SW | regs, API, driver; checked in a host simulation (write order, nibbles, asserts). Multi-instance shape recorded in ARCHITECTURE §7 |
+| AFIO (`afio_init()` writes AFIO_MAPR once; `afio_set_exti()`) | SW | config matrix (valid MAPR values, #error cases) and EXTICR host simulation checked |
+| `chip/pinmap.h` (pin cfgsets per peripheral, selected by the same `AFIO_*` values) | - | from RM0008 §9.3 |
 | EXTI | - | |
 | DBGMCU | - | |
 | USART1 (polling) + minimal printf | - | |
@@ -55,7 +56,7 @@ Current milestone: **M0**
 |---|---|---|
 | DMA1 | - | |
 | TIM1, TIM2/3/4 (PWM, encoder, input capture) | - | |
-| I2C1/2 | - | check ES096 errata |
+| I2C1/2 | - | check ES096 errata; bus recovery reconfigures SCL at runtime: revisit the no-critical-section rule of `gpio_config()` (CODING_STANDARD §8.1) |
 | ADC1/2 | - | battery voltage |
 | USART2/3 | - | |
 

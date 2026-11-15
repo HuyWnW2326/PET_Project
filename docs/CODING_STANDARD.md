@@ -21,6 +21,8 @@ Every item in this document is FINAL. To change a rule: edit this document first
   - Clock security system (CSS) and RCC interrupts (`RCC_CIR`).
   - Reset-cause flags and LSI control (`RCC_CSR`); LSI is still started by hardware when the IWDG runs.
   - Clock output MCO (PA8).
+  - AFIO: event output (`AFIO_EVCR`), `AFIO_MAPR2` (TIM9..14, FSMC: not on the C8T6), the `AFIO_MAPR` remaps whose pins the LQFP48 lacks (USART2, USART3, TIM1 full, TIM3 full, TIM4, CAN on PD0/PD1, PD01) and the high-density bits 20:16. `SWJ_CFG = 100` is refused.
+  - GPIO configuration lock (`GPIOx_LCKR`). The register stays in the struct; no field macros, no API.
   - Flash: half-cycle access (`FLASH_ACR` HLFCYA, low power), mass erase (`FLASH_CR` MER: code running from Flash would erase itself), Flash interrupts (`FLASH_CR` EOPIE/ERRIE: single bank, the CPU stalls during program/erase anyway), and any write to the option bytes (`FLASH_OPTKEYR`, `FLASH_CR` OPTPG/OPTER/OPTWRE). The option bytes are read only, through `FLASH_OBR`/`FLASH_WRPR`; their low-power bits nRST_STOP/nRST_STDBY have no macros.
 
   A register that is out of scope but sits between in-scope registers stays in the `<peri>_regs_t` struct, so the offsets stay right.
@@ -64,6 +66,7 @@ A peripheral is marked done only when **all** of the following hold:
 | `get_<x>` / `set_<x>` | Read/write one property |
 | `read` / `write` | Read/write data |
 | `clear_<x>` | Clear a flag/state |
+| `toggle` | Invert an output (e.g. `gpio_toggle(cfgset)`): one write that touches only that output |
 | `reset` | Reset a peripheral or the system to its reset state (e.g. `rcc_reset(id)`) |
 | `wait_<x>` | Poll a hardware flag with a timeout; `static` helpers only, returns `0` or `-ERR_TIMEOUT` |
 | `attach` / `detach` | Register / unregister an interrupt handler: `irq_attach()` / `irq_detach()` only (see ARCHITECTURE.md) |
@@ -116,6 +119,7 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 
 ### 2.7 Configuration (FINAL)
 - All configuration lives in `config/config.h`, and every macro there starts with `CONFIG_`.
+- **(FINAL)** A switch is written `#define CONFIG_X 1`, tested only with `#ifdef` / `#if defined(CONFIG_X)`, and turned off by deleting (or commenting out) the line, never by `0`: `#ifdef` treats `#define CONFIG_X 0` as on. `-Wundef` makes any `#if` on an undefined macro a build error.
 - `config.h` is **force-included** into every source file by the Makefile (`-include config/config.h`). No file `#include`s it. Reason: a file that forgot the include would silently see every `#ifdef CONFIG_X` as false.
 - Peripheral enable switches: `CONFIG_STM32_<PERI>`, e.g. `CONFIG_STM32_USART1`, `CONFIG_STM32_TIM2`.
 - Values: `CONFIG_HSE_FREQ_HZ`, `CONFIG_SYSCLK_HZ`, `CONFIG_TICK_RATE_HZ`. Switches: `CONFIG_ASSERT`.
@@ -204,36 +208,49 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 
 ## 8. Bit layouts
 
-### 8.1 GPIO `cfgset` (16-bit, stored in `uint32_t`; modelled on NuttX F10x)
+### 8.1 GPIO `cfgset` (16-bit, stored in `uint32_t`; same layout as NuttX F10x)
 
 ```
-bit:  15 14 13 12 11 10  9  8  7  6  5  4  3  2  1  0
-       O  F  F  S  S  X  .  .  V  P  P  P  B  B  B  B
+ bit:  15 | 14 13 | 12 11 | 10 |  9  8 |  7 |  6  5  4 |  3  2  1  0
+      ----+-------+-------+----+-------+----+----------+------------
+        O |  CNF  | MODE  |  X |  0  0 |  V |   PORT   |    PIN
+        |     |      |       |            |      |           |
+        |     |      |       |            |      |           +-- 0..15
+        |     |      |       |            |      +-------------- 0=A 1=B 2=C 3=D
+        |     |      |       |            +--------------------- output: initial level; input with CNF=10: 1 = pull-up, 0 = pull-down
+        |     |      |       +---------------------------------- input: route to EXTI (reserved until exti.c)
+        |     |      +------------------------------------------ MODEy: 00 input; output 01=10 MHz, 10=2 MHz, 11=50 MHz
+        |     +------------------------------------------------- CNFy; meaning depends on O (table below)
+        +------------------------------------------------------- 1 = input, 0 = output or alternate function
 ```
 
-| Bit | Field | Macro | Meaning |
+| Bit | Field | Macros | Meaning |
 |---|---|---|---|
-| 15 | O | `GPIO_CFG_INPUT` | 1 = input, 0 = output or AF |
-| 14–13 | FF | `GPIO_CFG_CNF_*` | CNF, maps directly to CNFy in CRL/CRH |
-| 12–11 | SS | `GPIO_CFG_MODE_*` | MODE: input or output speed (10/2/50 MHz), maps to MODEy |
-| 10 | X | `GPIO_CFG_EXTI` | Reserved for EXTI (input). Unused until `exti.c` is written |
-| 9–8 | – | – | Reserved, must be 0 |
-| 7 | V | `GPIO_CFG_OUTPUT_SET` | Output: initial level. Input: 1 = pull-up, 0 = pull-down |
-| 6–4 | PPP | `GPIO_CFG_PORT_*` | Port A=0 … D=3 (the C8T6 has only A–D); values 4–7 are invalid |
-| 3–0 | BBBB | `GPIO_CFG_PIN_*` | Pin number 0–15 |
-| 31–16 | – | – | Reserved, must be 0 |
+| 15 | O | `GPIO_CFG_INPUT`, `GPIO_CFG_OUTPUT` (0) | 1 = input, 0 = output or alternate function |
+| 14–13 | CNF | input: `GPIO_CFG_CNF_ANALOG` (00), `_INFLOAT` (01), `_INPULLDOWN` (10), `_INPULLUP` (10 + V); output: `GPIO_CFG_CNF_OUTPP` (00), `_OUTOD` (01), `_AFPP` (10), `_AFOD` (11) | Copied to CNFy in CRL/CRH |
+| 12–11 | MODE | `GPIO_CFG_MODE_INPUT` (00), `_10MHZ` (01), `_2MHZ` (10), `_50MHZ` (11) | Copied to MODEy |
+| 10 | X | `GPIO_CFG_EXTI` | Reserved until `exti.c`; then `gpio_config()` selects the port for EXTI line PIN through AFIO (as NuttX does) |
+| 9–8 | – | – | Must be 0 |
+| 7 | V | `GPIO_CFG_OUTPUT_SET` | Output: initial level. Input pull: 1 = up, 0 = down |
+| 6–4 | PORT | `GPIO_CFG_PORTA` … `GPIO_CFG_PORTD` | Port A=0 … D=3 (the C8T6 has only A–D); values 4–7 are invalid |
+| 3–0 | PIN | `GPIO_CFG_PIN0` … `GPIO_CFG_PIN15` | Pin number 0–15 |
+| 31–16 | – | – | Must be 0 |
 
+- **(FINAL)** `GPIO_CFG_CNF_INPULLUP` already contains `GPIO_CFG_OUTPUT_SET` (pull-up is selected through ODR on the F1), so a pin definition never sets V by hand for a pull-up.
+- **(FINAL)** `gpio_config()` checks the encoding with `BSP_ASSERT`: PORT <= D; bits 9–8 and 31–16 are 0; input ⇒ MODE = 00 and CNF ≠ 11 (reserved); output or AF ⇒ MODE ≠ 00; X = 0 until `exti.c` exists, then X only with input.
+- **(FINAL)** `gpio_config()` enables the clock of the pin's port itself (`rcc_enable(RCC_GPIOx)`, harmless when already on), so no caller can forget it.
+- **(FINAL)** `gpio_config()` writes the initial level (ODR, through BSRR/BRR) **before** CRL/CRH, so a pin switched to output (from input or from AF) never shows a glitch. NuttX does the same for F2/F4 (value before MODER) but not for F1, where its shared ODR tail comes after the CRL/CRH write.
+- **(FINAL)** `gpio_deinit()` returns the pin to its reset state: CRL/CRH first (input floating), then its ODR bit cleared through BRR. Only PORT and PIN of the argument are used.
+- **(FINAL)** `gpio_config()` read-modify-writes CRL/CRH, which hold 8 pins each, and takes no critical section. It must not run concurrently with another configuration of the same half-port: call it at initialisation, before interrupts and the RTOS start. `gpio_write()` / `gpio_read()` use BSRR/IDR and are always safe. `gpio_toggle()` reads ODR then writes BSRR: it never disturbs other pins, but a concurrent write to the **same** pin between the two can be undone.
 - The `GPIO_CFG_` prefix avoids clashes with register field macros (`GPIO_CRL_*`).
 - Writing CRL/CRH: `nibble = MODE | (CNF << 2)`.
-- **(FINAL)** AFIO remap is **not** part of `cfgset`: a `cfgset` describes one pin only. Remap is a peripheral-wide setting (it moves every pin of that peripheral), applied by the peripheral driver through `afio_*`.
-- **(FINAL)** A pin and its remap are defined **as a pair, side by side**, in the board pin definition, so one cannot be changed without the other:
-  ```c
-  #define BOARD_USART1_TX      /* cfgset: PB6, AF push-pull, 50 MHz */
-  #define BOARD_USART1_RX      /* cfgset: PB7, input */
-  #define BOARD_USART1_REMAP   AFIO_REMAP_USART1
-  ```
-  The peripheral driver receives both and applies the remap, then calls `gpio_config()` for each pin.
-- Board pins are defined once, as constants composed from the macros above.
+- **(FINAL)** AFIO remap is **not** part of `cfgset`: a `cfgset` describes one pin only. Remap is a peripheral-wide setting (it moves every pin of that peripheral).
+- **(FINAL, remap scheme from NuttX)** One `config.h` value per remap field decides **both** the pins and the `AFIO_MAPR` bits, so they cannot disagree:
+  1. `config.h`: the macro name is the RM0008 field name and its value is the field value, e.g. `#define CONFIG_STM32_TIM2_REMAP 1` (01: CH1 PA15, CH2 PB3), `#define CONFIG_STM32_SWJ_CFG 2` (SWD only). A missing line means 0 (default pins), except `SWJ_CFG`, which defaults to 2. These are values, not on/off switches (§2.7).
+  2. `chip/pinmap.h` selects every pin `cfgset` of the peripheral with the same value (`#if AFIO_USART1_REMAP == 1` → PB6/PB7, else PA9/PA10), from RM0008 §9.3. Drivers use these pin macros and never choose pins themselves.
+  3. `afio_init()` writes `AFIO_MAPR` **once, whole, without reading it**: `SWJ_CFG` is write-only and reads back undefined (RM0008 §9.4.2). Values that do not exist, need pins the LQFP48 lacks, or need JTAG pins while JTAG is on, fail with `#error`. `SWJ_CFG = 100` (debugger off) is refused.
+  4. `main()` calls `afio_init()` right after `clock_init()` and before any `gpio_config()`, so no pin is ever configured on the old mapping. Drivers never touch `AFIO_MAPR`.
+- Differences from NuttX: one value per field instead of one switch per remap variant; `AFIO_MAPR` is written once (NuttX's `stm32_lowsetup()` also read-modify-writes it before `stm32_gpioinit()`), and the debug default keeps SWD (NuttX's default disables JTAG and SWD).
 
 ### 8.2 RCC peripheral ID (`rcc_enable(id)`)
 
@@ -257,7 +274,7 @@ bit:  6 5 | 4 3 2 1 0
 
 ## 9. Build
 
-- Toolchain: `arm-none-eabi-gcc`. Base flags: `-mcpu=cortex-m3 -mthumb -std=gnu11 -ffreestanding -Wall -Wextra -Werror -ffunction-sections -fdata-sections -fno-common`.
+- Toolchain: `arm-none-eabi-gcc`. Base flags: `-mcpu=cortex-m3 -mthumb -std=gnu11 -ffreestanding -Wall -Wextra -Wundef -Werror -ffunction-sections -fdata-sections -fno-common`.
 - Link: `-Wl,--gc-sections -nostartfiles`, plus `-Wl,-Map`.
 - Debug: `-Og -g3`; Release: `-O2 -g`.
 - Every build prints the size (`arm-none-eabi-size`).

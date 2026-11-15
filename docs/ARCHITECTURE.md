@@ -89,9 +89,11 @@ host unit tests, split makefiles.
 4. **(FINAL)** `main()` calls `clock_init()` first, before any driver, and handles its return
    value. On `-ERR_TIMEOUT` (HSE or PLL did not start) the chip stays on HSI 8 MHz; there is no
    automatic fallback, and `clock_get_*()` still report the real frequencies.
-5. Then, in order: NVIC/IRQ setup, board and drivers; later `OSInit()`, the first task and
+5. `main()` calls `afio_init()` next: it writes `AFIO_MAPR` once from the `CONFIG_STM32_<FIELD>`
+   values, before any pin is configured (CODING_STANDARD §8.1).
+6. Then, in order: NVIC/IRQ setup, board and drivers; later `OSInit()`, the first task and
    `OSStart()`. The SysTick tick is started inside the first task, not in `main()`.
-6. If `main()` returns, the core loops forever.
+7. If `main()` returns, the core loops forever.
 
 An HSE failure after `clock_init()` cannot be detected (CSS is out of scope): the core stops with
 SYSCLK. The IWDG, clocked by the independent LSI, is the recovery path once it is written.
@@ -161,3 +163,8 @@ The BSP stays independent of the OS; the port plugs in through these points only
 its structure: file order, header layout, naming, how registers are touched and how errors are
 returned. What RCC cannot show (several instances, an interrupt handler) is fixed by the first
 peripheral that needs it (GPIO for instances, EXTI/USART for interrupts) and added here.
+
+**Several instances (fixed by GPIO):** the driver keeps two `static const` tables indexed by the
+instance number, `g_<peri>_ports[]` (the `<peri>_regs_t *` pointers) and `g_<peri>_rcc_ids[]`
+(the `RCC_<INST>` ids); a small `static` helper turns the caller's argument into that index and
+checks it with `BSP_ASSERT`. The driver's configuration call enables the instance clock itself.

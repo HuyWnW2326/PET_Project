@@ -36,7 +36,7 @@ CONFIG_H = config/config.h
 
 ARCH_FLAGS = -mcpu=cortex-m3 -mthumb
 OPT_FLAGS  = -Og -g3
-WARN_FLAGS = -Wall -Wextra -Werror
+WARN_FLAGS = -Wall -Wextra -Wundef -Werror
 
 CFLAGS  = $(ARCH_FLAGS) $(OPT_FLAGS) $(WARN_FLAGS)
 CFLAGS += -std=gnu11
