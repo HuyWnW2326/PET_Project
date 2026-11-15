@@ -30,8 +30,9 @@ Current milestone: **M0**
 | Critical section | - | deferred: needed before data is shared between ISR and main code, at the latest for M3 |
 | `bsp_assert_fail()` | SW | `CONFIG_ASSERT` on |
 | RCC (reference peripheral) | SW | regs, API, driver written; not run on hardware |
-| FLASH | - | scope proposed (read + program/erase + read-only OBR/WRPR; no mass erase, no IRQ, no option-byte writes), awaiting decision |
-| Clock 72 MHz | - | |
+| FLASH: read access (latency, prefetch) | SW | registers all declared and checked against PM0075 |
+| FLASH: program/erase API | - | registers declared; API written when parameter storage starts (M5) |
+| Clock 72 MHz (`clock.c`) | SW | build-time dividers with `#error` checks; sequence and getters checked in a host simulation |
 
 ## M2 — I/O and debug output
 | Item | Status | Notes |

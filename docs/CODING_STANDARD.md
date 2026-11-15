@@ -21,6 +21,7 @@ Every item in this document is FINAL. To change a rule: edit this document first
   - Clock security system (CSS) and RCC interrupts (`RCC_CIR`).
   - Reset-cause flags and LSI control (`RCC_CSR`); LSI is still started by hardware when the IWDG runs.
   - Clock output MCO (PA8).
+  - Flash: half-cycle access (`FLASH_ACR` HLFCYA, low power), mass erase (`FLASH_CR` MER: code running from Flash would erase itself), Flash interrupts (`FLASH_CR` EOPIE/ERRIE: single bank, the CPU stalls during program/erase anyway), and any write to the option bytes (`FLASH_OPTKEYR`, `FLASH_CR` OPTPG/OPTER/OPTWRE). The option bytes are read only, through `FLASH_OBR`/`FLASH_WRPR`; their low-power bits nRST_STOP/nRST_STDBY have no macros.
 
   A register that is out of scope but sits between in-scope registers stays in the `<peri>_regs_t` struct, so the offsets stay right.
 

@@ -84,9 +84,17 @@ host unit tests, split makefiles.
 
 1. The core loads SP from `g_vectors[0]` (`_estack`) and jumps to `Reset_Handler` (`startup.c`).
 2. `Reset_Handler` copies `.data` from Flash to RAM and zeroes `.bss`.
-3. `Reset_Handler` calls `main()`. Clock setup (`clock_init()`) is called from `startup.c` once
-   `clock.c` exists.
-4. If `main()` returns, the core loops forever.
+3. `Reset_Handler` calls `main()`. Nothing else runs before `main()`: the startup code only builds
+   the C environment. The chip is still on HSI 8 MHz with the reset values of every register.
+4. **(FINAL)** `main()` calls `clock_init()` first, before any driver, and handles its return
+   value. On `-ERR_TIMEOUT` (HSE or PLL did not start) the chip stays on HSI 8 MHz; there is no
+   automatic fallback, and `clock_get_*()` still report the real frequencies.
+5. Then, in order: NVIC/IRQ setup, board and drivers; later `OSInit()`, the first task and
+   `OSStart()`. The SysTick tick is started inside the first task, not in `main()`.
+6. If `main()` returns, the core loops forever.
+
+An HSE failure after `clock_init()` cannot be detected (CSS is out of scope): the core stops with
+SYSCLK. The IWDG, clocked by the independent LSI, is the recovery path once it is written.
 
 ### 4.1 Clock frequencies (FINAL)
 
