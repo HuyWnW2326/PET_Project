@@ -22,6 +22,7 @@ Every item in this document is FINAL. To change a rule: edit this document first
   - Reset-cause flags and LSI control (`RCC_CSR`); LSI is still started by hardware when the IWDG runs.
   - Clock output MCO (PA8).
   - AFIO: event output (`AFIO_EVCR`), `AFIO_MAPR2` (TIM9..14, FSMC: not on the C8T6), the `AFIO_MAPR` remaps whose pins the LQFP48 lacks (USART2, USART3, TIM1 full, TIM3 full, TIM4, CAN on PD0/PD1, PD01) and the high-density bits 20:16. `SWJ_CFG = 100` is refused.
+  - SPI slave mode and SPI multi-master NSS input (SPI is master only; RM0008 Table 25 slave pin modes are not mapped).
   - GPIO configuration lock (`GPIOx_LCKR`). The register stays in the struct; no field macros, no API.
   - Flash: half-cycle access (`FLASH_ACR` HLFCYA, low power), mass erase (`FLASH_CR` MER: code running from Flash would erase itself), Flash interrupts (`FLASH_CR` EOPIE/ERRIE: single bank, the CPU stalls during program/erase anyway), and any write to the option bytes (`FLASH_OPTKEYR`, `FLASH_CR` OPTPG/OPTER/OPTWRE). The option bytes are read only, through `FLASH_OBR`/`FLASH_WRPR`; their low-power bits nRST_STOP/nRST_STDBY have no macros.
 
@@ -159,7 +160,7 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 - Standard: `-std=gnu11`. Use `<stdint.h>`, `<stdbool.h>`, `<stddef.h>`.
 - No `int/long/short` for hardware data; use `uint8_t/16_t/32_t`.
 - **(FINAL)** A function whose result is yes/no returns `bool` (`nvic_get_pending()`, `systick_get_flag()`). `int` return values are reserved for error codes (section 5).
-- Constants in macros carry the `U`/`UL` suffix: `1UL << 16`.
+- Constants in macros carry the `U`/`UL` suffix: `1UL << 16`. Exception: the `ERR_*` codes are plain `int`, because they are returned negated (`-ERR_INVAL`).
 - No non-`static` global variables unless justified, and then declared `extern` in exactly one header.
 - **Exception (FINAL):** linker-script symbols (`_sidata`, `_sdata`, `_edata`, `_sbss`, `_ebss`, `_estack`) and `main` are declared `extern` in the file that uses them (e.g. `startup.c`, `vectors.c`), not in a header.
 - No `malloc` in the BSP.
@@ -201,6 +202,7 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 - `.clang-format` fixes the style (no manual arguments; needs clang-format >= 14). Before committing, `clang-format --dry-run --Werror` over `arch/`, `chip/`, `config/` and `lib/` must print nothing.
 - **(FINAL)** All code, comments and documents (`docs/`, including this file) are written in **English**.
 - **(FINAL)** Minimal comments: comment only when it adds real information (explain **why**, never restate what the code does). No comments scattered everywhere.
+- **(FINAL)** No document references in code (no `RM0008 §9.3`, `Table 25`, `PM0075`, `DS5319`): the register and field names are enough to look things up, and explanations belong in `docs/`. A section header is the name only, e.g. `/* SPI1 */`. A comment stays only for a non-obvious *why*: a write-only field, an erratum workaround, a deliberate deviation from the manual.
 - **(FINAL)** Exception to minimal comments: a numeric constant that is a frequency, time, size or baud rate and has more than 4 digits carries a trailing comment with the value in readable units, so nobody has to count zeros: `8000000UL /* 8 MHz */`, `0x10000UL /* 64 KB */`, `115200UL /* 115.2 kbaud */`.
 - **(FINAL)** The first comment line of every `.c`, `.h` and `.ld` file is its full path from the repository root and nothing else, e.g. `/* arch/arm/cortex-m3/include/arch/nvic.h */`. The comment is followed by one blank line. This rule does not apply to the `Makefile`.
 
@@ -252,7 +254,16 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
   4. `main()` calls `afio_init()` right after `clock_init()` and before any `gpio_config()`, so no pin is ever configured on the old mapping. Drivers never touch `AFIO_MAPR`.
 - Differences from NuttX: one value per field instead of one switch per remap variant; `AFIO_MAPR` is written once (NuttX's `stm32_lowsetup()` also read-modify-writes it before `stm32_gpioinit()`), and the debug default keeps SWD (NuttX's default disables JTAG and SWD).
 
-### 8.2 RCC peripheral ID (`rcc_enable(id)`)
+### 8.2 Peripheral pin map (`chip/pinmap.h`, FINAL)
+
+- One `cfgset` macro per peripheral signal, named `GPIO_<PERI>_<SIGNAL>` as in NuttX: `GPIO_USART1_TX`, `GPIO_I2C1_SCL`, `GPIO_ADC12_IN0`. A timer channel has two: `GPIO_TIMx_CHyOUT` (AF push-pull) and `GPIO_TIMx_CHyIN` (input floating).
+- The pin comes from the effective remap value (`AFIO_<PERI>_REMAP`, `chip/afio.h`); the GPIO mode comes from RM0008 Tables 22–33.
+- Default output speed: 10 MHz for USART, CAN, I2C and timer outputs; 50 MHz for SPI. A board changes it with `GPIO_CFG_SET_MODE(cfgset, mode)`, never by rewriting the `cfgset` (that would lose the remap).
+- Inputs use pull-up where RM0008 allows it (USART RX/CTS, CAN RX, SPI MISO), so an unplugged line idles high; timer inputs stay floating; ADC inputs are analog.
+- Not mapped: USB DM/DP (taken over automatically when USB is on, RM0008 Table 29), software NSS (a plain GPIO), signals whose pin the LQFP48 lacks (TIM3_ETR on PD2, TIM4_ETR on PE0).
+- `chip/pinmap.h` does not check conflicts between peripherals sharing a pin; the board pin file does.
+
+### 8.3 RCC peripheral ID (`rcc_enable(id)`)
 
 ```
 bit:  6 5 | 4 3 2 1 0

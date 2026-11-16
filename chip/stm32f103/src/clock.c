@@ -7,12 +7,12 @@
 #include "chip/rcc.h"
 #include "lib/err.h"
 
-#define CLOCK_HSI_HZ 8000000UL /* 8 MHz internal RC */
+#define CLOCK_HSI_HZ 8000000UL /* 8 MHz */
 
-/* Build-time derivation of every divider from config.h (RM0008 §7.2, PM0075 §3.1). */
+/* Dividers derived from config.h at build time */
 
 #if (CONFIG_HSE_FREQ_HZ < 4000000UL) || (CONFIG_HSE_FREQ_HZ > 16000000UL)
-#error "CONFIG_HSE_FREQ_HZ must be 4..16 MHz (RM0008 §7.2.1)"
+#error "CONFIG_HSE_FREQ_HZ must be 4..16 MHz"
 #endif
 
 #if CONFIG_SYSCLK_HZ > 72000000UL
@@ -48,7 +48,7 @@
 #define CLOCK_ADCPRE RCC_CFGR_ADCPRE_DIV6
 #endif
 
-/* USB needs 48 MHz: PLL 72 MHz / 1.5 or PLL 48 MHz / 1. Any other SYSCLK leaves USB unusable. */
+/* USB needs 48 MHz: PLL 72 MHz / 1.5 or PLL 48 MHz / 1 */
 #if CONFIG_SYSCLK_HZ == 48000000UL
 #define CLOCK_USBPRE RCC_CFGR_USBPRE_DIV1
 #else
@@ -135,7 +135,7 @@ int clock_init(void)
         return ret;
     }
 
-    /* HSI stays on: the Flash program/erase controller always runs on it (RM0008 §7.2). */
+    /* HSI stays on: Flash program/erase always runs on it. */
     return rcc_set_sw(RCC_CFGR_SW_PLL);
 #endif
 }

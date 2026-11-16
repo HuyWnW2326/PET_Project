@@ -33,7 +33,7 @@ arch/arm/cortex-m3/
                                  irq.h critical.h
     src/                         scb.c nvic.c systick.c irq.c critical.c
 chip/stm32f103/
-    include/chip/                chip.h (contract with arch), irq.h, memmap.h, peripheral_id.h,
+    include/chip/                chip.h (contract with arch), irq.h, memmap.h, peripheral_id.h, pinmap.h,
                                  <peri>_regs.h, <peri>.h
     src/                         startup.c vectors.c <peri>.c
     ld/                          stm32f103c8.ld

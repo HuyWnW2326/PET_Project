@@ -7,20 +7,18 @@
 
 #include "chip/memmap.h"
 
-/* RM0008 §9.4. Needs the AFIO clock (RCC_APB2ENR.AFIOEN); 32-bit accesses only. AFIO_MAPR2 (0x1C)
- * only remaps TIM9..14 and FSMC, which the C8T6 does not have, so it is not declared. */
+/* Needs the AFIO clock; 32-bit accesses only. */
 
 typedef struct
 {
-    volatile uint32_t EVCR;      /* 0x00, out of scope: no field macros */
+    volatile uint32_t EVCR;      /* 0x00, out of scope */
     volatile uint32_t MAPR;      /* 0x04 */
     volatile uint32_t EXTICR[4]; /* 0x08..0x14: AFIO_EXTICR1..4 */
 } afio_regs_t;
 
 #define AFIO ((afio_regs_t *)AFIO_BASE)
 
-/* AFIO_MAPR (§9.4.2), reset value 0x0000 0000. Only the remaps whose pins exist on the LQFP48.
- * SWJ_CFG is write-only and reads back undefined: write the register whole, never modify it. */
+/* AFIO_MAPR: SWJ_CFG is write-only and reads back undefined, so write the register whole. */
 
 #define AFIO_MAPR_SPI1_REMAP_POS 0U /* 1: NSS PA15, SCK PB3, MISO PB4, MOSI PB5 */
 #define AFIO_MAPR_SPI1_REMAP_MSK (1UL << AFIO_MAPR_SPI1_REMAP_POS)
@@ -59,8 +57,7 @@ typedef struct
 #define AFIO_MAPR_SWJ_CFG_NOJNTRST 1UL /* JTAG + SWD without NJTRST: frees PB4 */
 #define AFIO_MAPR_SWJ_CFG_SWD      2UL /* SWD only: frees PA15, PB3, PB4 */
 
-/* AFIO_EXTICR1..4 (§9.4.3..9.4.6), reset value 0x0000. EXTICRn holds EXTI lines 4(n-1)..4n-1,
- * 4 bits each. */
+/* AFIO_EXTICR1..4: 4 bits per EXTI line */
 
 #define AFIO_EXTICR1_EXTI0_POS 0U
 #define AFIO_EXTICR1_EXTI0_MSK (0xFUL << AFIO_EXTICR1_EXTI0_POS)

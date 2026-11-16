@@ -7,9 +7,8 @@
 
 #include "chip/afio_regs.h"
 
-/* Effective AFIO_MAPR field values: the CONFIG_STM32_<FIELD> value from config.h, or the default
- * when the line is absent. chip/pinmap.h picks the pins from these same values, so pins and remap
- * always agree (CODING_STANDARD §8.1). Allowed values are checked in afio.c. */
+/* Effective AFIO_MAPR field values: config.h value or default. chip/pinmap.h uses the same
+ * values. */
 
 #ifdef CONFIG_STM32_SPI1_REMAP
 #define AFIO_SPI1_REMAP CONFIG_STM32_SPI1_REMAP
@@ -63,8 +62,7 @@
  * after clock_init(), before any gpio_config(). */
 void afio_init(void);
 
-/* Select the port that drives EXTI line `line` (0..15). exti: AFIO_EXTICR1_EXTI_PA..PC; port D
- * has no EXTI-capable pin on the LQFP48. Read-modify-write: call at initialisation. */
+/* Source port of EXTI line 0..15: AFIO_EXTICR1_EXTI_PA..PC. Call at initialisation. */
 void afio_set_exti(uint32_t line, uint32_t exti);
 uint32_t afio_get_exti(uint32_t line);
 

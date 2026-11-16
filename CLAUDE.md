@@ -12,6 +12,7 @@ If a rule is missing or must change: propose it, update the document first, then
 ## Hard rules
 - No CMSIS/HAL/LL. Registers come from RM0008 / PM0056 only, with exact RM0008 names.
 - First line of every `.c/.h/.ld` file is its path comment, then one blank line.
+- Comments: minimal, no manual/section references in code, section headers are just the name (`/* SPI1 */`).
 - Registers are touched only through `reg_*` helpers in `"arch/reg.h"`.
 - Includes are namespaced (`"arch/nvic.h"`, `"chip/irq.h"`, `"lib/err.h"`); never `#include` `config.h` (it is force-included).
 - New peripherals copy the shape of the reference peripheral (ARCHITECTURE.md §7).

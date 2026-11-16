@@ -3,7 +3,7 @@
 Milestones are vertical: each ends with something running on the real board.
 Status codes: `-` not started · `WIP` in progress · `SW` builds clean, not run · `HW` verified on hardware (= done, see CODING_STANDARD 1.1).
 
-Current milestone: **M0**
+Current milestone: **M2** (M1 code written; M0 linking and flashing deferred, so nothing has run on hardware yet)
 
 ---
 
@@ -39,7 +39,7 @@ Current milestone: **M0**
 |---|---|---|
 | GPIO | SW | regs, API, driver; checked in a host simulation (write order, nibbles, asserts). Multi-instance shape recorded in ARCHITECTURE §7 |
 | AFIO (`afio_init()` writes AFIO_MAPR once; `afio_set_exti()`) | SW | config matrix (valid MAPR values, #error cases) and EXTICR host simulation checked |
-| `chip/pinmap.h` (pin cfgsets per peripheral, selected by the same `AFIO_*` values) | - | from RM0008 §9.3 |
+| `chip/pinmap.h` (pin cfgsets per peripheral, selected by the same `AFIO_*` values) | SW | 77 signals checked against an independent RM0008 table for 10 remap configs, and through `gpio_config()`; I2C SMBA pins left to the I2C driver decision |
 | EXTI | - | |
 | DBGMCU | - | |
 | USART1 (polling) + minimal printf | - | |

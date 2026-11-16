@@ -9,6 +9,8 @@
 #include "chip/chip.h"
 #include "lib/err.h"
 
+#define IRQ_VALID(irq) (((irq) >= 0) && ((uint32_t)(irq) < CHIP_NIRQS))
+
 typedef struct
 {
     irq_handler_t handler;
@@ -37,6 +39,9 @@ void irq_init(void)
 
 int irq_attach(int irq, irq_handler_t handler, void *arg)
 {
+    BSP_ASSERT(IRQ_VALID(irq));
+    BSP_ASSERT(handler != NULL);
+
     if (g_irq_table[irq].handler != NULL)
     {
         return -ERR_BUSY;
@@ -49,6 +54,8 @@ int irq_attach(int irq, irq_handler_t handler, void *arg)
 
 void irq_detach(int irq)
 {
+    BSP_ASSERT(IRQ_VALID(irq));
+
     g_irq_table[irq].handler = NULL;
     g_irq_table[irq].arg     = NULL;
 }

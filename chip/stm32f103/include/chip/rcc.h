@@ -9,8 +9,7 @@
 #include "chip/peripheral_id.h"
 #include "chip/rcc_regs.h"
 
-/* Mechanism only: each function does one thing to the RCC registers. The clock policy
- * (which sources, which prescalers, the 72 MHz sequence) lives in clock.c. */
+/* Mechanism only; the clock policy lives in clock.c. */
 
 typedef enum
 {
@@ -19,8 +18,7 @@ typedef enum
     RCC_OSC_PLL
 } rcc_osc_t;
 
-/* Peripheral clock and reset (AHBENR, APB1ENR, APB2ENR, APB1RSTR, APB2RSTR).
- * id: RCC_<PERI> from "chip/peripheral_id.h". */
+/* Peripheral clock and reset; id: RCC_<PERI> */
 void rcc_enable(uint32_t id);
 void rcc_disable(uint32_t id);
 int rcc_reset(uint32_t id); /* -ERR_NOSYS for AHB: it has no reset register */

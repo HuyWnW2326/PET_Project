@@ -7,7 +7,7 @@
 
 #include "chip/memmap.h"
 
-/* RM0008 §9.2. Every register accepts 32-bit accesses only. */
+/* 32-bit accesses only. */
 
 typedef struct
 {
@@ -17,7 +17,7 @@ typedef struct
     volatile uint32_t ODR;  /* 0x0C */
     volatile uint32_t BSRR; /* 0x10 */
     volatile uint32_t BRR;  /* 0x14 */
-    volatile uint32_t LCKR; /* 0x18, out of scope: no field macros */
+    volatile uint32_t LCKR; /* 0x18, out of scope */
 } gpio_regs_t;
 
 #define GPIOA ((gpio_regs_t *)GPIOA_BASE)
@@ -25,7 +25,7 @@ typedef struct
 #define GPIOC ((gpio_regs_t *)GPIOC_BASE)
 #define GPIOD ((gpio_regs_t *)GPIOD_BASE)
 
-/* GPIOx_CRL (§9.2.1), reset value 0x4444 4444: every pin input floating. */
+/* GPIOx_CRL */
 
 #define GPIO_CRL_MODE0_POS 0U
 #define GPIO_CRL_MODE0_MSK (0x3UL << GPIO_CRL_MODE0_POS)
@@ -60,7 +60,7 @@ typedef struct
 #define GPIO_CRL_CNF7_POS  30U
 #define GPIO_CRL_CNF7_MSK  (0x3UL << GPIO_CRL_CNF7_POS)
 
-/* GPIOx_CRH (§9.2.2), reset value 0x4444 4444: every pin input floating. */
+/* GPIOx_CRH */
 
 #define GPIO_CRH_MODE8_POS  0U
 #define GPIO_CRH_MODE8_MSK  (0x3UL << GPIO_CRH_MODE8_POS)
@@ -95,7 +95,7 @@ typedef struct
 #define GPIO_CRH_CNF15_POS  30U
 #define GPIO_CRH_CNF15_MSK  (0x3UL << GPIO_CRH_CNF15_POS)
 
-/* MODEy and CNFy values, shared by every pin of CRL and CRH. CNFy depends on MODEy. */
+/* MODEy / CNFy values, shared by CRL and CRH */
 
 #define GPIO_CRL_MODE_INPUT        0UL
 #define GPIO_CRL_MODE_OUTPUT_10MHZ 1UL
@@ -110,7 +110,7 @@ typedef struct
 #define GPIO_CRL_CNF_OUT_AF_PP   2UL
 #define GPIO_CRL_CNF_OUT_AF_OD   3UL
 
-/* GPIOx_IDR (§9.2.3), read-only */
+/* GPIOx_IDR */
 
 #define GPIO_IDR_IDR0_POS  0U
 #define GPIO_IDR_IDR0_MSK  (1UL << GPIO_IDR_IDR0_POS)
@@ -145,8 +145,7 @@ typedef struct
 #define GPIO_IDR_IDR15_POS 15U
 #define GPIO_IDR_IDR15_MSK (1UL << GPIO_IDR_IDR15_POS)
 
-/* GPIOx_ODR (§9.2.4), reset value 0x0000 0000. Write single bits through BSRR/BRR, never
- * read-modify-write. */
+/* GPIOx_ODR: change single bits through BSRR/BRR */
 
 #define GPIO_ODR_ODR0_POS  0U
 #define GPIO_ODR_ODR0_MSK  (1UL << GPIO_ODR_ODR0_POS)
@@ -181,7 +180,7 @@ typedef struct
 #define GPIO_ODR_ODR15_POS 15U
 #define GPIO_ODR_ODR15_MSK (1UL << GPIO_ODR_ODR15_POS)
 
-/* GPIOx_BSRR (§9.2.5), write-only: 1 sets ODRy. If BSy and BRy are both 1, BSy wins. */
+/* GPIOx_BSRR (write-only): BSy wins over BRy */
 
 #define GPIO_BSRR_BS0_POS  0U
 #define GPIO_BSRR_BS0_MSK  (1UL << GPIO_BSRR_BS0_POS)
@@ -216,7 +215,7 @@ typedef struct
 #define GPIO_BSRR_BS15_POS 15U
 #define GPIO_BSRR_BS15_MSK (1UL << GPIO_BSRR_BS15_POS)
 
-/* GPIOx_BSRR (§9.2.5), write-only: 1 clears ODRy. */
+/* GPIOx_BSRR reset bits */
 
 #define GPIO_BSRR_BR0_POS  16U
 #define GPIO_BSRR_BR0_MSK  (1UL << GPIO_BSRR_BR0_POS)
@@ -251,7 +250,7 @@ typedef struct
 #define GPIO_BSRR_BR15_POS 31U
 #define GPIO_BSRR_BR15_MSK (1UL << GPIO_BSRR_BR15_POS)
 
-/* GPIOx_BRR (§9.2.6), write-only: 1 clears ODRy. */
+/* GPIOx_BRR (write-only) */
 
 #define GPIO_BRR_BR0_POS  0U
 #define GPIO_BRR_BR0_MSK  (1UL << GPIO_BRR_BR0_POS)

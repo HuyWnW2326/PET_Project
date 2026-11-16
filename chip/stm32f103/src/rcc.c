@@ -9,8 +9,7 @@
 #include "chip/rcc_regs.h"
 #include "lib/err.h"
 
-/* Polling bound for ready flags. HSE start-up is about 2 ms (DS5319); this count lasts well over
- * 100 ms even at the 8 MHz HSI clock that runs after reset. */
+/* Ready-flag polling bound: well over 100 ms at 8 MHz; HSE starts in about 2 ms. */
 #define RCC_TIMEOUT 0x50000UL
 
 typedef struct
