@@ -5,8 +5,7 @@
 
 #include <stdint.h>
 
-/* Clock policy on top of rcc.c and flash.c. The target frequencies are chosen at build time in
- * config.h (ARCHITECTURE.md §4.1). */
+/* Clock policy on top of rcc.c and flash.c; frequencies are chosen in config.h. */
 
 /* Bring the clock tree from the reset state (HSI 8 MHz) to CONFIG_SYSCLK_HZ. Call once, from
  * main(), before any driver. Returns 0, or -ERR_TIMEOUT if HSE or the PLL did not start; the

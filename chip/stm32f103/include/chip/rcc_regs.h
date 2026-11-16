@@ -7,26 +7,25 @@
 
 #include "chip/memmap.h"
 
-/* RM0008 §7.3 (non-connectivity-line RCC), STM32F103C8T6 fields only. Every register stays in the
- * struct so the offsets are right; out-of-scope registers have no field macros. */
+/* STM32F103C8T6 fields only; out-of-scope registers keep their place in the struct. */
 
 typedef struct
 {
     volatile uint32_t CR;       /* 0x00 */
     volatile uint32_t CFGR;     /* 0x04 */
-    volatile uint32_t CIR;      /* 0x08, out of scope: no field macros */
+    volatile uint32_t CIR;      /* 0x08, out of scope */
     volatile uint32_t APB2RSTR; /* 0x0C */
     volatile uint32_t APB1RSTR; /* 0x10 */
     volatile uint32_t AHBENR;   /* 0x14 */
     volatile uint32_t APB2ENR;  /* 0x18 */
     volatile uint32_t APB1ENR;  /* 0x1C */
-    volatile uint32_t BDCR;     /* 0x20, out of scope: no field macros */
-    volatile uint32_t CSR;      /* 0x24, out of scope: no field macros */
+    volatile uint32_t BDCR;     /* 0x20, out of scope */
+    volatile uint32_t CSR;      /* 0x24, out of scope */
 } rcc_regs_t;
 
 #define RCC ((rcc_regs_t *)RCC_BASE)
 
-/* RCC_CR (§7.3.1), reset value 0x0000 XX83 */
+/* RCC_CR */
 
 #define RCC_CR_HSION_POS   0U
 #define RCC_CR_HSION_MSK   (1UL << RCC_CR_HSION_POS)
@@ -47,7 +46,7 @@ typedef struct
 #define RCC_CR_PLLRDY_POS  25U
 #define RCC_CR_PLLRDY_MSK  (1UL << RCC_CR_PLLRDY_POS)
 
-/* RCC_CFGR (§7.3.2), reset value 0x0000 0000 */
+/* RCC_CFGR */
 
 #define RCC_CFGR_SW_POS 0U
 #define RCC_CFGR_SW_MSK (0x3UL << RCC_CFGR_SW_POS)
@@ -129,8 +128,8 @@ typedef struct
 #define RCC_CFGR_USBPRE_DIV1_5 0UL
 #define RCC_CFGR_USBPRE_DIV1   1UL
 
-/* RCC_APB2RSTR (§7.3.4), reset value 0x0000 0000 */
-/* STM32F103C8T6 bits only; bit positions match RCC_APB2ENR. */
+/* RCC_APB2RSTR */
+/* bit positions match RCC_APB2ENR */
 
 #define RCC_APB2RSTR_AFIORST_POS   0U
 #define RCC_APB2RSTR_AFIORST_MSK   (1UL << RCC_APB2RSTR_AFIORST_POS)
@@ -153,8 +152,8 @@ typedef struct
 #define RCC_APB2RSTR_USART1RST_POS 14U
 #define RCC_APB2RSTR_USART1RST_MSK (1UL << RCC_APB2RSTR_USART1RST_POS)
 
-/* RCC_APB1RSTR (§7.3.5), reset value 0x0000 0000 */
-/* STM32F103C8T6 bits only; bit positions match RCC_APB1ENR. */
+/* RCC_APB1RSTR */
+/* bit positions match RCC_APB1ENR */
 
 #define RCC_APB1RSTR_TIM2RST_POS   0U
 #define RCC_APB1RSTR_TIM2RST_MSK   (1UL << RCC_APB1RSTR_TIM2RST_POS)
@@ -179,16 +178,15 @@ typedef struct
 #define RCC_APB1RSTR_CANRST_POS    25U
 #define RCC_APB1RSTR_CANRST_MSK    (1UL << RCC_APB1RSTR_CANRST_POS)
 
-/* RCC_AHBENR (§7.3.6), reset value 0x0000 0014 */
-/* STM32F103C8T6 bits only; SRAMEN and FLITFEN (Sleep mode) are out of scope. */
+/* RCC_AHBENR */
+/* SRAMEN and FLITFEN are out of scope */
 
 #define RCC_AHBENR_DMA1EN_POS 0U
 #define RCC_AHBENR_DMA1EN_MSK (1UL << RCC_AHBENR_DMA1EN_POS)
 #define RCC_AHBENR_CRCEN_POS  6U
 #define RCC_AHBENR_CRCEN_MSK  (1UL << RCC_AHBENR_CRCEN_POS)
 
-/* RCC_APB2ENR (§7.3.7), reset value 0x0000 0000 */
-/* STM32F103C8T6 bits only. */
+/* RCC_APB2ENR */
 
 #define RCC_APB2ENR_AFIOEN_POS   0U
 #define RCC_APB2ENR_AFIOEN_MSK   (1UL << RCC_APB2ENR_AFIOEN_POS)
@@ -211,8 +209,7 @@ typedef struct
 #define RCC_APB2ENR_USART1EN_POS 14U
 #define RCC_APB2ENR_USART1EN_MSK (1UL << RCC_APB2ENR_USART1EN_POS)
 
-/* RCC_APB1ENR (§7.3.8), reset value 0x0000 0000 */
-/* STM32F103C8T6 bits only. */
+/* RCC_APB1ENR */
 
 #define RCC_APB1ENR_TIM2EN_POS   0U
 #define RCC_APB1ENR_TIM2EN_MSK   (1UL << RCC_APB1ENR_TIM2EN_POS)

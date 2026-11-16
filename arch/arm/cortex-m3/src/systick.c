@@ -12,10 +12,7 @@ static volatile uint32_t g_systick_ticks;
 
 int systick_init(uint32_t cpu_hz, uint32_t tick_hz)
 {
-    if (tick_hz == 0U)
-    {
-        return -ERR_INVAL;
-    }
+    BSP_ASSERT(tick_hz != 0U);
 
     uint32_t cycles = cpu_hz / tick_hz;
 

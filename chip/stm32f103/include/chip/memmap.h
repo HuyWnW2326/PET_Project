@@ -3,8 +3,7 @@
 #ifndef CHIP_MEMMAP_H
 #define CHIP_MEMMAP_H
 
-/* RM0008 §3.3 Table 3, STM32F103C8T6 only, project scope only (no RTC, BKP, PWR).
- * Sorted by address, as in the table. */
+/* STM32F103C8T6 only (no RTC, BKP, PWR), sorted by address. */
 
 /* Memory regions */
 #define FLASH_MEM_BASE    0x08000000UL
@@ -12,7 +11,7 @@
 #define OPTION_BYTES_BASE 0x1FFFF800UL
 #define SRAM_MEM_BASE     0x20000000UL
 
-/* Device electronic signature (RM0008 §30) */
+/* Device electronic signature */
 #define F_SIZE_BASE 0x1FFFF7E0UL
 #define U_ID_BASE   0x1FFFF7E8UL
 
@@ -50,7 +49,7 @@
 #define FLASH_BASE 0x40022000UL /* Flash memory interface registers, not the memory */
 #define CRC_BASE   0x40023000UL
 
-/* Private peripheral bus, ST-specific (RM0008 §31.16) */
+/* Private peripheral bus */
 #define DBGMCU_BASE 0xE0042000UL
 
 #endif /* CHIP_MEMMAP_H */

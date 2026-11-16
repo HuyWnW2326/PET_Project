@@ -7,14 +7,13 @@
 
 #include "chip/memmap.h"
 
-/* PM0075 §3 (RM0008 §3.3.3 describes FLASH_ACR only). The Flash interface registers accept
- * 32-bit accesses only. */
+/* 32-bit accesses only. */
 
 typedef struct
 {
     volatile uint32_t ACR;     /* 0x00 */
     volatile uint32_t KEYR;    /* 0x04 */
-    volatile uint32_t OPTKEYR; /* 0x08, option-byte writes are out of scope: no field macros */
+    volatile uint32_t OPTKEYR; /* 0x08, out of scope */
     volatile uint32_t SR;      /* 0x0C */
     volatile uint32_t CR;      /* 0x10 */
     volatile uint32_t AR;      /* 0x14 */
@@ -25,7 +24,7 @@ typedef struct
 
 #define FLASH ((flash_regs_t *)FLASH_BASE)
 
-/* FLASH_ACR (PM0075 §3.1), reset value 0x0000 0030. HLFCYA (bit 3) is out of scope. */
+/* FLASH_ACR */
 
 #define FLASH_ACR_LATENCY_POS 0U
 #define FLASH_ACR_LATENCY_MSK (0x7UL << FLASH_ACR_LATENCY_POS)
@@ -38,16 +37,15 @@ typedef struct
 #define FLASH_ACR_PRFTBS_POS 5U /* r */
 #define FLASH_ACR_PRFTBS_MSK (1UL << FLASH_ACR_PRFTBS_POS)
 
-/* FLASH_KEYR (PM0075 §3.2), write-only. Write KEY1 then KEY2 to unlock FLASH_CR; any other
- * sequence raises a bus error and locks FLASH_CR until the next reset (PM0075 §2.3.2). */
+/* FLASH_KEYR (write-only): KEY1 then KEY2; a wrong sequence locks FLASH_CR until reset. */
 
 #define FLASH_KEYR_FKEYR_POS 0U
 #define FLASH_KEYR_FKEYR_MSK (0xFFFFFFFFUL << FLASH_KEYR_FKEYR_POS)
 #define FLASH_KEYR_KEY1      0x45670123UL
 #define FLASH_KEYR_KEY2      0xCDEF89ABUL
 
-/* FLASH_SR (PM0075 §3.4), reset value 0x0000 0000. PGERR, WRPRTERR and EOP are cleared by
- * writing 1. BSY rises one cycle after CR.STRT is set (ES096 §2.2.11). */
+/* FLASH_SR: PGERR, WRPRTERR, EOP cleared by writing 1; BSY rises one cycle after
+ * CR.STRT (erratum). */
 
 #define FLASH_SR_BSY_POS      0U /* r */
 #define FLASH_SR_BSY_MSK      (1UL << FLASH_SR_BSY_POS)
@@ -58,8 +56,7 @@ typedef struct
 #define FLASH_SR_EOP_POS      5U
 #define FLASH_SR_EOP_MSK      (1UL << FLASH_SR_EOP_POS)
 
-/* FLASH_CR (PM0075 §3.5), reset value 0x0000 0080. MER, OPTPG, OPTER, OPTWRE, ERRIE and EOPIE
- * are out of scope. */
+/* FLASH_CR */
 
 #define FLASH_CR_PG_POS   0U
 #define FLASH_CR_PG_MSK   (1UL << FLASH_CR_PG_POS)
@@ -67,17 +64,15 @@ typedef struct
 #define FLASH_CR_PER_MSK  (1UL << FLASH_CR_PER_POS)
 #define FLASH_CR_STRT_POS 6U
 #define FLASH_CR_STRT_MSK (1UL << FLASH_CR_STRT_POS)
-#define FLASH_CR_LOCK_POS 7U /* write 1 only; cleared by hardware on a correct key sequence */
+#define FLASH_CR_LOCK_POS 7U /* write 1 to lock */
 #define FLASH_CR_LOCK_MSK (1UL << FLASH_CR_LOCK_POS)
 
-/* FLASH_AR (PM0075 §3.6), reset value 0x0000 0000, write-only. Any address inside the page to
- * erase. Blocked while SR.BSY is set. */
+/* FLASH_AR (write-only): any address inside the page to erase */
 
 #define FLASH_AR_FAR_POS 0U
 #define FLASH_AR_FAR_MSK (0xFFFFFFFFUL << FLASH_AR_FAR_POS)
 
-/* FLASH_OBR (PM0075 §3.7), read-only, loaded from the option bytes at reset.
- * nRST_STOP (bit 3) and nRST_STDBY (bit 4) are low power, out of scope. */
+/* FLASH_OBR (read-only) */
 
 #define FLASH_OBR_OPTERR_POS 0U
 #define FLASH_OBR_OPTERR_MSK (1UL << FLASH_OBR_OPTERR_POS)
@@ -92,8 +87,7 @@ typedef struct
 #define FLASH_OBR_DATA1_POS  18U
 #define FLASH_OBR_DATA1_MSK  (0xFFUL << FLASH_OBR_DATA1_POS)
 
-/* FLASH_WRPR (PM0075 §3.8), read-only, reset value 0xFFFF FFFF. One bit per 4 pages,
- * 0 = write-protected. The C8T6 (64 pages) uses bits 15:0. */
+/* FLASH_WRPR (read-only): one bit per 4 pages, 0 = protected */
 
 #define FLASH_WRPR_WRP_POS 0U
 #define FLASH_WRPR_WRP_MSK (0xFFFFFFFFUL << FLASH_WRPR_WRP_POS)

@@ -9,7 +9,7 @@
 #include "chip/rcc.h"
 #include "lib/err.h"
 
-/* Build-time checks of the config.h values (RM0008 §9.3, §9.4.2; DS5319 LQFP48 pinout). */
+/* config.h value checks */
 
 #if (AFIO_SPI1_REMAP != 0) && (AFIO_SPI1_REMAP != 1)
 #error "CONFIG_STM32_SPI1_REMAP must be 0 or 1"
@@ -65,7 +65,7 @@
 void afio_init(void)
 {
     rcc_enable(RCC_AFIO);
-    /* Whole-register write, no read: SWJ_CFG reads back undefined (RM0008 §9.4.2). */
+    /* Whole-register write, never read: SWJ_CFG reads back undefined. */
     reg_write32(&AFIO->MAPR, AFIO_MAPR_VALUE);
 }
 

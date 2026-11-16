@@ -10,14 +10,6 @@
 #include "chip/rcc.h"
 #include "lib/err.h"
 
-/* cfgset field decoding (layout in gpio.h) */
-#define GPIO_CFG_PIN_MSK   0xFUL
-#define GPIO_CFG_PORT_POS  4U
-#define GPIO_CFG_PORT_MSK  (0x7UL << GPIO_CFG_PORT_POS)
-#define GPIO_CFG_MODE_POS  11U
-#define GPIO_CFG_MODE_MSK  (0x3UL << GPIO_CFG_MODE_POS)
-#define GPIO_CFG_CNF_POS   13U
-#define GPIO_CFG_CNF_MSK   (0x3UL << GPIO_CFG_CNF_POS)
 #define GPIO_CFG_VALID_MSK 0xFCFFUL /* bits 9..8 and 31..16 must be 0 */
 
 #define GPIO_NPORTS 4U /* A..D on the C8T6 */
@@ -76,8 +68,7 @@ void gpio_config(uint32_t cfgset)
 
     rcc_enable(g_gpio_rcc_ids[port]);
 
-    /* ODR first: initial output level, or pull-up/down choice. Written before the mode so a pin
-     * that becomes an output never shows the previous level (CODING_STANDARD §8.1). */
+    /* ODR before the mode, so a new output never shows the previous level. */
     gpio_write(cfgset, (cfgset & GPIO_CFG_OUTPUT_SET) != 0U);
     gpio_set_modecnf(regs, cfgset, (cnf << 2) | mode);
 }

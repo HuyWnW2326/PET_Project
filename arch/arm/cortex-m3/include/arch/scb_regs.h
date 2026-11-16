@@ -13,16 +13,16 @@ typedef struct
     volatile uint32_t ICSR;
     volatile uint32_t VTOR;
     volatile uint32_t AIRCR;
-    volatile uint32_t SCR; /* low power, out of scope: no field macros */
+    volatile uint32_t SCR; /* out of scope */
     volatile uint32_t CCR;
     volatile uint8_t SHPR[12]; /* handler N uses SHPR[N - 4] */
     volatile uint32_t SHCSR;
     volatile uint32_t CFSR;
     volatile uint32_t HFSR;
-    volatile uint32_t DFSR; /* 0x30, not in PM0056 (ARMv7-M ARM) */
+    volatile uint32_t DFSR; /* 0x30 */
     volatile uint32_t MMFAR;
     volatile uint32_t BFAR;
-    volatile uint32_t AFSR; /* 0x3C, not in PM0056 (ARMv7-M ARM) */
+    volatile uint32_t AFSR; /* 0x3C */
 } scb_regs_t;
 
 #define SCB ((scb_regs_t *)SCB_BASE)

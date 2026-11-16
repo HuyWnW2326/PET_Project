@@ -11,8 +11,7 @@
 
 #define CONFIG_ASSERT 1 /* BSP_ASSERT checks on; delete the line for a release build */
 
-/* AFIO_MAPR (RM0008 §9.4.2): value = field value; a missing line keeps the default pins.
- * These values also select the pins in chip/pinmap.h. */
+/* AFIO_MAPR remaps: value = field value; a missing line keeps the default pins. */
 /* #define CONFIG_STM32_SPI1_REMAP   1 */ /* NSS PA15, SCK PB3, MISO PB4, MOSI PB5 */
 /* #define CONFIG_STM32_I2C1_REMAP   1 */ /* SCL PB8, SDA PB9 */
 /* #define CONFIG_STM32_USART1_REMAP 1 */ /* TX PB6, RX PB7 */

@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* A pin is described by one cfgset value (CODING_STANDARD.md §8.1, same layout as NuttX F10x):
+/* cfgset: one pin in 16 bits
  *
  *  bit:  15 | 14 13 | 12 11 | 10 |  9  8 |  7 |  6  5  4 |  3  2  1  0
  *       ----+-------+-------+----+-------+----+----------+------------
@@ -22,7 +22,7 @@
  *         |     +------------------------------------------------- CNFy; meaning depends on O
  *         +------------------------------------------------------- 1 = input, 0 = output or AF
  *
- * Build one by OR-ing one macro of each group, e.g. the Blue Pill LED (PC13, active low, off):
+ * Example, Blue Pill LED (PC13, active low, off):
  *   GPIO_CFG_OUTPUT | GPIO_CFG_CNF_OUTPP | GPIO_CFG_MODE_2MHZ | GPIO_CFG_OUTPUT_SET |
  *   GPIO_CFG_PORTC | GPIO_CFG_PIN13
  */
@@ -80,9 +80,21 @@
 #define GPIO_CFG_PIN14 (14UL)
 #define GPIO_CFG_PIN15 (15UL)
 
-/* Configure one pin: enables the port clock, writes the initial level (V) and then the mode.
- * Not safe against a concurrent configuration of the same half-port (CODING_STANDARD §8.1):
- * call it at initialisation. */
+/* Field positions, for code that decodes or adjusts a cfgset */
+#define GPIO_CFG_PIN_MSK  0xFUL
+#define GPIO_CFG_PORT_POS 4U
+#define GPIO_CFG_PORT_MSK (0x7UL << GPIO_CFG_PORT_POS)
+#define GPIO_CFG_MODE_POS 11U
+#define GPIO_CFG_MODE_MSK (0x3UL << GPIO_CFG_MODE_POS)
+#define GPIO_CFG_CNF_POS  13U
+#define GPIO_CFG_CNF_MSK  (0x3UL << GPIO_CFG_CNF_POS)
+
+/* Replace the MODE field (output speed) and keep port, pin and function, e.g. to slow down a
+ * pin taken from chip/pinmap.h: GPIO_CFG_SET_MODE(GPIO_TIM3_CH1OUT, GPIO_CFG_MODE_2MHZ). */
+#define GPIO_CFG_SET_MODE(cfgset, mode) (((cfgset) & ~GPIO_CFG_MODE_MSK) | (mode))
+
+/* Port clock, initial level (V), then mode. Call at initialisation: not safe against a
+ * concurrent configuration of the same half-port. */
 void gpio_config(uint32_t cfgset);
 
 /* Return the pin to its reset state (input floating, ODR bit 0). Uses PORT and PIN only. */
