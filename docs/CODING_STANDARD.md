@@ -190,6 +190,7 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 - The lower-half takes **no** locks and knows nothing about the RTOS.
 - Critical sections use `critical_enter()` / `critical_exit()` (PRIMASK), saving and restoring state so they nest safely.
 - Interrupt priority (upper 4 bits): PendSV and SysTick = **lowest (0xF0)**; real-time interrupts (encoder, IMU) are higher; the priority table lives in `config.h` (`CONFIG_` macros).
+- Priorities are passed as the **raw register byte** (same unit as `BASEPRI`), already shifted: level 5 is `0x50`, not `5`. The low `8 - CHIP_NVIC_PRIO_BITS` bits must be zero; `nvic_set_priority()` and `scb_set_exception_priority()` assert this, because the hardware silently drops them (`0x05` would become `0x00`, the highest priority).
 - PendSV and SysTick priorities are set with `scb_set_exception_priority()`; `nvic_set_priority()` is for external IRQs only. Priority grouping lives in the SCB (`scb_set_priority_grouping()`), not in `nvic.c`.
 - Interrupt handlers stay short: read/clear flags, push data, return.
 - The dispatch mechanism is described in `docs/ARCHITECTURE.md`.

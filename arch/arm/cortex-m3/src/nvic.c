@@ -9,8 +9,9 @@
 #include "chip/chip.h"
 #include "lib/err.h"
 
-#define NVIC_NWORDS     ((CHIP_NIRQS + 31U) / 32U)
-#define NVIC_VALID(irq) (((irq) >= 0) && ((uint32_t)(irq) < CHIP_NIRQS))
+#define NVIC_NWORDS           ((CHIP_NIRQS + 31U) / 32U)
+#define NVIC_VALID(irq)       (((irq) >= 0) && ((uint32_t)(irq) < CHIP_NIRQS))
+#define NVIC_PRIO_VALID(prio) (((prio) & ((1U << (8U - CHIP_NVIC_PRIO_BITS)) - 1U)) == 0U)
 
 void nvic_init(void)
 {
@@ -66,6 +67,7 @@ bool nvic_get_active(int irq)
 void nvic_set_priority(int irq, uint8_t priority)
 {
     BSP_ASSERT(NVIC_VALID(irq));
+    BSP_ASSERT(NVIC_PRIO_VALID(priority));
 
     reg_write8(&NVIC->IPR[irq], priority);
 }

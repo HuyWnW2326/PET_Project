@@ -5,6 +5,10 @@
 #include "arch/reg.h"
 #include "arch/scb.h"
 #include "arch/scb_regs.h"
+#include "chip/chip.h"
+#include "lib/err.h"
+
+#define SCB_PRIO_VALID(prio) (((prio) & ((1U << (8U - CHIP_NVIC_PRIO_BITS)) - 1U)) == 0U)
 
 uint32_t scb_get_cpuid(void)
 {
@@ -18,6 +22,8 @@ uint32_t scb_get_vtor(void)
 
 void scb_set_vtor(uint32_t addr)
 {
+    BSP_ASSERT((addr & ~SCB_VTOR_TBLOFF_MSK) == 0U);
+
     reg_write32(&SCB->VTOR, addr & SCB_VTOR_TBLOFF_MSK);
 }
 
@@ -63,6 +69,8 @@ void scb_clear_pendst(void)
 
 void scb_set_exception_priority(scb_exc_t exc, uint8_t priority)
 {
+    BSP_ASSERT(SCB_PRIO_VALID(priority));
+
     reg_write8(&SCB->SHPR[exc - 4], priority);
 }
 
