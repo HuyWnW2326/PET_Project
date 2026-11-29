@@ -40,7 +40,7 @@ Current milestone: **M2** (M1 code written; M0 linking and flashing deferred, so
 | GPIO | SW | regs, API, driver; checked in a host simulation (write order, nibbles, asserts). Multi-instance shape recorded in ARCHITECTURE §7 |
 | AFIO (`afio_init()` writes AFIO_MAPR once; `afio_set_exti()`) | SW | config matrix (valid MAPR values, #error cases) and EXTICR host simulation checked |
 | `chip/pinmap.h` (pin cfgsets per peripheral, selected by the same `AFIO_*` values) | SW | 77 signals checked against an independent RM0008 table for 10 remap configs, and through `gpio_config()`; I2C SMBA pins left to the I2C driver decision |
-| EXTI | - | |
+| EXTI | SW | lines 0..15, interrupt only (no EMR); `exti.c` owns the 7 vectors and calls one callback per line; edges come from the GPIO `cfgset`. Builds with and without `CONFIG_ASSERT`; dispatch, attach/detach order, single-bit PR clears, port-conflict assert, the `gpio_config()` edge bits and the line release in `gpio_deinit()` checked in a host simulation. First board test: `exti_set_pending()` (SWIER) needs no external circuit |
 | DBGMCU | - | |
 | USART1 (polling) + minimal printf | - | |
 

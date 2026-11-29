@@ -91,8 +91,19 @@ host unit tests, split makefiles.
    automatic fallback, and `clock_get_*()` still report the real frequencies.
 5. `main()` calls `afio_init()` next: it writes `AFIO_MAPR` once from the `CONFIG_STM32_<FIELD>`
    values, before any pin is configured (CODING_STANDARD §8.1).
-6. Then, in order: NVIC/IRQ setup, board and drivers; later `OSInit()`, the first task and
-   `OSStart()`. The SysTick tick is started inside the first task, not in `main()`.
+6. Then, in this order:
+
+   | Call | Why here |
+   |---|---|
+   | `nvic_init()` | disables and un-pends every IRQ; anything enabled before it would be turned off again |
+   | `irq_init()` | empties `g_irq_table` before any `irq_attach()` |
+   | `exti_init()` | attaches and enables the 7 EXTI vectors; needs the two calls above |
+   | board and drivers | `gpio_config()`, `exti_attach()`, driver inits; they may attach and enable their own IRQs |
+   | `OSInit()`, first task, `OSStart()` (M3) | the SysTick tick is started inside the first task, not in `main()` |
+
+   Only blocks with global, one-time state have an `_init()`. Per-pin or per-line work is a
+   `config` or `attach` call made by whoever uses it (`gpio_config()` enables its port clock
+   itself, so GPIO has no init).
 7. If `main()` returns, the core loops forever.
 
 An HSE failure after `clock_init()` cannot be detected (CSS is out of scope): the core stops with
@@ -168,3 +179,27 @@ peripheral that needs it (GPIO for instances, EXTI/USART for interrupts) and add
 instance number, `g_<peri>_ports[]` (the `<peri>_regs_t *` pointers) and `g_<peri>_rcc_ids[]`
 (the `RCC_<INST>` ids); a small `static` helper turns the caller's argument into that index and
 checks it with `BSP_ASSERT`. The driver's configuration call enables the instance clock itself.
+
+**Interrupts behind a shared vector (fixed by EXTI):** `irq_attach()` holds one handler per
+vector, so the driver owns the vectors and the user never calls `irq_attach()` for them:
+
+```
+vector → irq_common_handler → g_irq_table[IRQ_EXTI9_5] = exti_isr   (attached once, exti_init)
+       → exti_isr reads EXTI_PR & EXTI_IMR of its group, clears each bit (write 1, never RMW)
+       → g_exti_lines[line].cb(line, arg)                           (stored by exti_attach)
+```
+
+- `exti_init()` attaches the same `static` dispatcher `exti_isr` to the 7 EXTI vectors
+  (`IRQ_EXTI0`..`IRQ_EXTI4`, `IRQ_EXTI9_5`, `IRQ_EXTI15_10`), clears `EXTI_PR` (undefined at reset)
+  and enables the 7 vectors in the NVIC. `EXTI_IMR` (0 at reset) keeps every line closed, so
+  enabling the vectors early is harmless; the per-line gate is IMR, the per-vector gate is the NVIC.
+  `main()` calls it after `irq_init()` and `afio_init()`.
+- The dispatcher derives the lines of its group from the `irq` argument, so no `arg` is needed.
+  It clears a pending bit **before** calling the callback, so the callback never touches EXTI and
+  the bit is gone before the handler returns.
+- `exti_attach(line, cb, arg)` stores the callback first, then clears the line's pending bit, then
+  sets its IMR bit; `exti_detach(line)` clears IMR first, then the pending bit, then the callback. Neither takes a lock
+  (read-modify-write of IMR): same rule as `gpio_config()`, call them at initialisation or from one
+  context only.
+- The callback type is `exti_cb_t`: `void (*)(uint32_t line, void *arg)`.
+- Priorities stay per vector: the board sets them with `nvic_set_priority(IRQ_EXTI9_5, ...)`.

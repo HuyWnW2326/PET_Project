@@ -24,6 +24,7 @@ Every item in this document is FINAL. To change a rule: edit this document first
   - AFIO: event output (`AFIO_EVCR`), `AFIO_MAPR2` (TIM9..14, FSMC: not on the C8T6), the `AFIO_MAPR` remaps whose pins the LQFP48 lacks (USART2, USART3, TIM1 full, TIM3 full, TIM4, CAN on PD0/PD1, PD01) and the high-density bits 20:16. `SWJ_CFG = 100` is refused.
   - SPI slave mode and SPI multi-master NSS input (SPI is master only; RM0008 Table 25 slave pin modes are not mapped).
   - GPIO configuration lock (`GPIOx_LCKR`). The register stays in the struct; no field macros, no API.
+  - EXTI: event mode (`EXTI_EMR`, wake-up from `WFE`) and lines 16..18 (PVD and RTC alarm are out of scope; USB wake-up is added with USB in M6). Only GPIO lines 0..15 have field macros and an API.
   - Flash: half-cycle access (`FLASH_ACR` HLFCYA, low power), mass erase (`FLASH_CR` MER: code running from Flash would erase itself), Flash interrupts (`FLASH_CR` EOPIE/ERRIE: single bank, the CPU stalls during program/erase anyway), and any write to the option bytes (`FLASH_OPTKEYR`, `FLASH_CR` OPTPG/OPTER/OPTWRE). The option bytes are read only, through `FLASH_OBR`/`FLASH_WRPR`; their low-power bits nRST_STOP/nRST_STDBY have no macros.
 
   A register that is out of scope but sits between in-scope registers stays in the `<peri>_regs_t` struct, so the offsets stay right.
@@ -70,7 +71,7 @@ A peripheral is marked done only when **all** of the following hold:
 | `toggle` | Invert an output (e.g. `gpio_toggle(cfgset)`): one write that touches only that output |
 | `reset` | Reset a peripheral or the system to its reset state (e.g. `rcc_reset(id)`) |
 | `wait_<x>` | Poll a hardware flag with a timeout; `static` helpers only, returns `0` or `-ERR_TIMEOUT` |
-| `attach` / `detach` | Register / unregister an interrupt handler: `irq_attach()` / `irq_detach()` only (see ARCHITECTURE.md) |
+| `attach` / `detach` | Register / unregister an interrupt handler: `irq_attach()` / `irq_detach()`, and `exti_attach()` / `exti_detach()` for one EXTI line (see ARCHITECTURE.md) |
 
 Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, `irq_attach(irq, handler, arg)`.
 - File-internal functions are `static`, **not** declared in a header, and named `<peri>_<func>` as usual (no special prefix, since they are `static`).
@@ -211,17 +212,18 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 
 ## 8. Bit layouts
 
-### 8.1 GPIO `cfgset` (16-bit, stored in `uint32_t`; same layout as NuttX F10x)
+### 8.1 GPIO `cfgset` (16-bit, stored in `uint32_t`; NuttX F10x layout, except bits 10..8)
 
 ```
  bit:  15 | 14 13 | 12 11 | 10 |  9  8 |  7 |  6  5  4 |  3  2  1  0
       ----+-------+-------+----+-------+----+----------+------------
-        O |  CNF  | MODE  |  X |  0  0 |  V |   PORT   |    PIN
-        |     |      |       |            |      |           |
-        |     |      |       |            |      |           +-- 0..15
-        |     |      |       |            |      +-------------- 0=A 1=B 2=C 3=D
-        |     |      |       |            +--------------------- output: initial level; input with CNF=10: 1 = pull-up, 0 = pull-down
-        |     |      |       +---------------------------------- input: route to EXTI (reserved until exti.c)
+        O |  CNF  | MODE  |  0 |  R  F |  V |   PORT   |    PIN
+        |     |      |            |  |    |      |           |
+        |     |      |            |  |    |      |           +-- 0..15
+        |     |      |            |  |    |      +-------------- 0=A 1=B 2=C 3=D
+        |     |      |            |  |    +--------------------- output: initial level; input with CNF=10: 1 = pull-up, 0 = pull-down
+        |     |      |            |  +-------------------------- input: EXTI line PIN on the falling edge
+        |     |      |            +----------------------------- input: EXTI line PIN on the rising edge
         |     |      +------------------------------------------ MODEy: 00 input; output 01=10 MHz, 10=2 MHz, 11=50 MHz
         |     +------------------------------------------------- CNFy; meaning depends on O (table below)
         +------------------------------------------------------- 1 = input, 0 = output or alternate function
@@ -232,18 +234,21 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 | 15 | O | `GPIO_CFG_INPUT`, `GPIO_CFG_OUTPUT` (0) | 1 = input, 0 = output or alternate function |
 | 14–13 | CNF | input: `GPIO_CFG_CNF_ANALOG` (00), `_INFLOAT` (01), `_INPULLDOWN` (10), `_INPULLUP` (10 + V); output: `GPIO_CFG_CNF_OUTPP` (00), `_OUTOD` (01), `_AFPP` (10), `_AFOD` (11) | Copied to CNFy in CRL/CRH |
 | 12–11 | MODE | `GPIO_CFG_MODE_INPUT` (00), `_10MHZ` (01), `_2MHZ` (10), `_50MHZ` (11) | Copied to MODEy |
-| 10 | X | `GPIO_CFG_EXTI` | Reserved until `exti.c`; then `gpio_config()` selects the port for EXTI line PIN through AFIO (as NuttX does) |
-| 9–8 | – | – | Must be 0 |
+| 10 | – | – | Must be 0 |
+| 9 | R | `GPIO_CFG_EXTI_RISING` | Input only: EXTI line PIN triggers on the rising edge |
+| 8 | F | `GPIO_CFG_EXTI_FALLING` | Input only: EXTI line PIN triggers on the falling edge. `GPIO_CFG_EXTI_BOTH` = R \| F |
 | 7 | V | `GPIO_CFG_OUTPUT_SET` | Output: initial level. Input pull: 1 = up, 0 = down |
 | 6–4 | PORT | `GPIO_CFG_PORTA` … `GPIO_CFG_PORTD` | Port A=0 … D=3 (the C8T6 has only A–D); values 4–7 are invalid |
 | 3–0 | PIN | `GPIO_CFG_PIN0` … `GPIO_CFG_PIN15` | Pin number 0–15 |
 | 31–16 | – | – | Must be 0 |
 
 - **(FINAL)** `GPIO_CFG_CNF_INPULLUP` already contains `GPIO_CFG_OUTPUT_SET` (pull-up is selected through ODR on the F1), so a pin definition never sets V by hand for a pull-up.
-- **(FINAL)** `gpio_config()` checks the encoding with `BSP_ASSERT`: PORT <= D; bits 9–8 and 31–16 are 0; input ⇒ MODE = 00 and CNF ≠ 11 (reserved); output or AF ⇒ MODE ≠ 00; X = 0 until `exti.c` exists, then X only with input.
+- **(FINAL)** `gpio_config()` checks the encoding with `BSP_ASSERT`: PORT <= D; bit 10 and bits 31–16 are 0; input ⇒ MODE = 00 and CNF ≠ 11 (reserved); output or AF ⇒ MODE ≠ 00; R/F only with a digital input (not analog: the input Schmitt trigger is off).
+- **(FINAL)** When R or F is set, `gpio_config()` calls `exti_config(line, exti, rising, falling)` after the pin mode, passing the PORT field as `exti` (same encoding as `AFIO_EXTICR1_EXTI_PA..PD`): it selects the port of the line in `AFIO_EXTICR` and writes `EXTI_RTSR`/`EXTI_FTSR`. It does **not** unmask the line: a `cfgset` cannot carry the callback, and an unmasked line without one would end in `irq_unhandled()`. `exti_attach()` unmasks it. This differs from NuttX, where the pinset bit only routes AFIO and the edges are arguments of `stm32_gpiosetevent()`.
+- **(FINAL)** `exti_config()` asserts that a line already in use (a trigger bit set) is not taken by another port: PA0 and PB0 share line 0.
 - **(FINAL)** `gpio_config()` enables the clock of the pin's port itself (`rcc_enable(RCC_GPIOx)`, harmless when already on), so no caller can forget it.
 - **(FINAL)** `gpio_config()` writes the initial level (ODR, through BSRR/BRR) **before** CRL/CRH, so a pin switched to output (from input or from AF) never shows a glitch. NuttX does the same for F2/F4 (value before MODER) but not for F1, where its shared ODR tail comes after the CRL/CRH write.
-- **(FINAL)** `gpio_deinit()` returns the pin to its reset state: CRL/CRH first (input floating), then its ODR bit cleared through BRR. Only PORT and PIN of the argument are used.
+- **(FINAL)** `gpio_deinit()` returns the pin to its reset state: CRL/CRH first (input floating), then its ODR bit cleared through BRR. If `AFIO_EXTICR` routes line PIN to this port, it then clears the line's edges (`exti_config(line, exti, false, false)`), so another port can take the line; a callback stays attached until `exti_detach()`. Only PORT and PIN of the argument are used.
 - **(FINAL)** `gpio_config()` read-modify-writes CRL/CRH, which hold 8 pins each, and takes no critical section. It must not run concurrently with another configuration of the same half-port: call it at initialisation, before interrupts and the RTOS start. `gpio_write()` / `gpio_read()` use BSRR/IDR and are always safe. `gpio_toggle()` reads ODR then writes BSRR: it never disturbs other pins, but a concurrent write to the **same** pin between the two can be undone.
 - The `GPIO_CFG_` prefix avoids clashes with register field macros (`GPIO_CRL_*`).
 - Writing CRL/CRH: `nibble = MODE | (CNF << 2)`.
