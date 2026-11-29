@@ -3,9 +3,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "arch/hardware/scb_regs.h"
 #include "arch/irq.h"
 #include "arch/reg.h"
-#include "arch/hardware/scb_regs.h"
 #include "chip/chip.h"
 #include "lib/err.h"
 
