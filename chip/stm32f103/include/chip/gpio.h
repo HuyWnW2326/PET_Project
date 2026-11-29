@@ -10,13 +10,14 @@
  *
  *  bit:  15 | 14 13 | 12 11 | 10 |  9  8 |  7 |  6  5  4 |  3  2  1  0
  *       ----+-------+-------+----+-------+----+----------+------------
- *         O |  CNF  | MODE  |  X |  0  0 |  V |   PORT   |    PIN
- *         |     |      |       |            |      |           |
- *         |     |      |       |            |      |           +-- 0..15
- *         |     |      |       |            |      +-------------- 0=A 1=B 2=C 3=D
- *         |     |      |       |            +--------------------- output: initial level;
- *         |     |      |       |                                   input with CNF=10: 1 = pull-up
- *         |     |      |       +---------------------------------- input: route to EXTI (reserved)
+ *         O |  CNF  | MODE  |  0 |  R  F |  V |   PORT   |    PIN
+ *         |     |      |            |  |    |      |           |
+ *         |     |      |            |  |    |      |           +-- 0..15
+ *         |     |      |            |  |    |      +-------------- 0=A 1=B 2=C 3=D
+ *         |     |      |            |  |    +--------------------- output: initial level;
+ *         |     |      |            |  |                           input with CNF=10: 1 = pull-up
+ *         |     |      |            |  +-------------------------- input: EXTI falling edge
+ *         |     |      |            +----------------------------- input: EXTI rising edge
  *         |     |      +------------------------------------------ 00 input; output 01=10 MHz,
  *         |     |                                                  10=2 MHz, 11=50 MHz
  *         |     +------------------------------------------------- CNFy; meaning depends on O
@@ -49,8 +50,11 @@
 #define GPIO_CFG_MODE_2MHZ  (2UL << 11)
 #define GPIO_CFG_MODE_50MHZ (3UL << 11)
 
-/* X: must be 0 until exti.c exists */
-#define GPIO_CFG_EXTI (1UL << 10)
+/* R, F: EXTI line PIN on the rising / falling edge. Digital input only; gpio_config() routes
+ * the line and selects the edges, exti_attach() unmasks it. */
+#define GPIO_CFG_EXTI_RISING  (1UL << 9)
+#define GPIO_CFG_EXTI_FALLING (1UL << 8)
+#define GPIO_CFG_EXTI_BOTH    (GPIO_CFG_EXTI_RISING | GPIO_CFG_EXTI_FALLING)
 
 /* V: initial output level (1 = high) */
 #define GPIO_CFG_OUTPUT_SET   (1UL << 7)
@@ -93,11 +97,12 @@
  * pin taken from chip/pinmap.h: GPIO_CFG_SET_MODE(GPIO_TIM3_CH1OUT, GPIO_CFG_MODE_2MHZ). */
 #define GPIO_CFG_SET_MODE(cfgset, mode) (((cfgset) & ~GPIO_CFG_MODE_MSK) | (mode))
 
-/* Port clock, initial level (V), then mode. Call at initialisation: not safe against a
- * concurrent configuration of the same half-port. */
+/* Port clock, initial level (V), mode, then EXTI routing and edges (R, F). Call at
+ * initialisation: not safe against a concurrent configuration of the same half-port. */
 void gpio_config(uint32_t cfgset);
 
-/* Return the pin to its reset state (input floating, ODR bit 0). Uses PORT and PIN only. */
+/* Return the pin to its reset state (input floating, ODR bit 0) and clear the edges of its EXTI
+ * line if the line is routed to this port. Uses PORT and PIN only. */
 void gpio_deinit(uint32_t cfgset);
 
 /* Set or clear an output pin in one atomic BSRR write. Uses PORT and PIN only. */
