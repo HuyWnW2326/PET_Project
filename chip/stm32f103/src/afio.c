@@ -4,8 +4,7 @@
 
 #include "arch/reg.h"
 #include "chip/afio.h"
-#include "chip/afio_regs.h"
-#include "chip/peripheral_id.h"
+#include "chip/hardware/afio_regs.h"
 #include "chip/rcc.h"
 #include "lib/err.h"
 

@@ -1,7 +1,7 @@
-/* arch/arm/cortex-m3/include/arch/scb_regs.h */
+/* arch/arm/cortex-m3/include/arch/hardware/scb_regs.h */
 
-#ifndef ARCH_SCB_REGS_H
-#define ARCH_SCB_REGS_H
+#ifndef ARCH_HARDWARE_SCB_REGS_H
+#define ARCH_HARDWARE_SCB_REGS_H
 
 #include <stdint.h>
 
@@ -9,23 +9,25 @@
 
 typedef struct
 {
-    volatile uint32_t CPUID;
-    volatile uint32_t ICSR;
-    volatile uint32_t VTOR;
-    volatile uint32_t AIRCR;
-    volatile uint32_t SCR; /* out of scope */
-    volatile uint32_t CCR;
-    volatile uint8_t SHPR[12]; /* handler N uses SHPR[N - 4] */
-    volatile uint32_t SHCSR;
-    volatile uint32_t CFSR;
-    volatile uint32_t HFSR;
-    volatile uint32_t DFSR; /* 0x30 */
-    volatile uint32_t MMFAR;
-    volatile uint32_t BFAR;
-    volatile uint32_t AFSR; /* 0x3C */
+    volatile uint32_t CPUID;   /* 0x00, read-only */
+    volatile uint32_t ICSR;    /* 0x04 */
+    volatile uint32_t VTOR;    /* 0x08 */
+    volatile uint32_t AIRCR;   /* 0x0C */
+    volatile uint32_t SCR;     /* 0x10, out of scope */
+    volatile uint32_t CCR;     /* 0x14 */
+    volatile uint8_t SHPR[12]; /* 0x18, handler N uses SHPR[N - 4] */
+    volatile uint32_t SHCSR;   /* 0x24 */
+    volatile uint32_t CFSR;    /* 0x28, rc_w1 */
+    volatile uint32_t HFSR;    /* 0x2C, rc_w1 */
+    volatile uint32_t DFSR;    /* 0x30, rc_w1 */
+    volatile uint32_t MMFAR;   /* 0x34 */
+    volatile uint32_t BFAR;    /* 0x38 */
+    volatile uint32_t AFSR;    /* 0x3C */
 } scb_regs_t;
 
 #define SCB ((scb_regs_t *)SCB_BASE)
+
+/* SCB_CPUID */
 
 #define SCB_CPUID_REVISION_POS    0U
 #define SCB_CPUID_REVISION_MSK    (0xFUL << SCB_CPUID_REVISION_POS)
@@ -38,9 +40,10 @@ typedef struct
 #define SCB_CPUID_IMPLEMENTER_POS 24U
 #define SCB_CPUID_IMPLEMENTER_MSK (0xFFUL << SCB_CPUID_IMPLEMENTER_POS)
 
-#define SCB_ICSR_VECTACTIVE_POS 0U
-#define SCB_ICSR_VECTACTIVE_MSK (0x1FFUL << SCB_ICSR_VECTACTIVE_POS)
-/* PM0056 misspells RETTOBASE as RETOBASE. */
+/* SCB_ICSR */
+
+#define SCB_ICSR_VECTACTIVE_POS  0U
+#define SCB_ICSR_VECTACTIVE_MSK  (0x1FFUL << SCB_ICSR_VECTACTIVE_POS)
 #define SCB_ICSR_RETTOBASE_POS   11U
 #define SCB_ICSR_RETTOBASE_MSK   (1UL << SCB_ICSR_RETTOBASE_POS)
 #define SCB_ICSR_VECTPENDING_POS 12U
@@ -58,9 +61,12 @@ typedef struct
 #define SCB_ICSR_NMIPENDSET_POS  31U
 #define SCB_ICSR_NMIPENDSET_MSK  (1UL << SCB_ICSR_NMIPENDSET_POS)
 
-/* TBLOFF[29:9]; bit 29 selects the code (0) or SRAM (1) region. */
-#define SCB_VTOR_TBLOFF_POS 9U
+/* SCB_VTOR */
+
+#define SCB_VTOR_TBLOFF_POS 9U /* bit 29: 0 code, 1 SRAM region */
 #define SCB_VTOR_TBLOFF_MSK (0x1FFFFFUL << SCB_VTOR_TBLOFF_POS)
+
+/* SCB_AIRCR */
 
 #define SCB_AIRCR_VECTRESET_POS     0U
 #define SCB_AIRCR_VECTRESET_MSK     (1UL << SCB_AIRCR_VECTRESET_POS)
@@ -76,6 +82,8 @@ typedef struct
 #define SCB_AIRCR_VECTKEY_MSK       (0xFFFFUL << SCB_AIRCR_VECTKEY_POS)
 #define SCB_AIRCR_VECTKEY_VALUE     0x05FAUL
 
+/* SCB_CCR */
+
 #define SCB_CCR_NONBASETHRDENA_POS 0U
 #define SCB_CCR_NONBASETHRDENA_MSK (1UL << SCB_CCR_NONBASETHRDENA_POS)
 #define SCB_CCR_USERSETMPEND_POS   1U
@@ -88,6 +96,8 @@ typedef struct
 #define SCB_CCR_BFHFNMIGN_MSK      (1UL << SCB_CCR_BFHFNMIGN_POS)
 #define SCB_CCR_STKALIGN_POS       9U
 #define SCB_CCR_STKALIGN_MSK       (1UL << SCB_CCR_STKALIGN_POS)
+
+/* SCB_SHCSR */
 
 #define SCB_SHCSR_MEMFAULTACT_POS    0U
 #define SCB_SHCSR_MEMFAULTACT_MSK    (1UL << SCB_SHCSR_MEMFAULTACT_POS)
@@ -118,6 +128,8 @@ typedef struct
 #define SCB_SHCSR_USGFAULTENA_POS    18U
 #define SCB_SHCSR_USGFAULTENA_MSK    (1UL << SCB_SHCSR_USGFAULTENA_POS)
 
+/* SCB_CFSR */
+
 #define SCB_CFSR_MMFSR_POS 0U
 #define SCB_CFSR_MMFSR_MSK (0xFFUL << SCB_CFSR_MMFSR_POS)
 #define SCB_CFSR_BFSR_POS  8U
@@ -125,7 +137,6 @@ typedef struct
 #define SCB_CFSR_UFSR_POS  16U
 #define SCB_CFSR_UFSR_MSK  (0xFFFFUL << SCB_CFSR_UFSR_POS)
 
-/* PM0056 prints IACCVIOL as bit 1 (typo, DACCVIOL is bit 1); ARMv7-M ARM: bit 0. */
 #define SCB_CFSR_IACCVIOL_POS  0U
 #define SCB_CFSR_IACCVIOL_MSK  (1UL << SCB_CFSR_IACCVIOL_POS)
 #define SCB_CFSR_DACCVIOL_POS  1U
@@ -163,6 +174,8 @@ typedef struct
 #define SCB_CFSR_DIVBYZERO_POS  25U
 #define SCB_CFSR_DIVBYZERO_MSK  (1UL << SCB_CFSR_DIVBYZERO_POS)
 
+/* SCB_HFSR */
+
 #define SCB_HFSR_VECTTBL_POS  1U
 #define SCB_HFSR_VECTTBL_MSK  (1UL << SCB_HFSR_VECTTBL_POS)
 #define SCB_HFSR_FORCED_POS   30U
@@ -170,4 +183,4 @@ typedef struct
 #define SCB_HFSR_DEBUG_VT_POS 31U
 #define SCB_HFSR_DEBUG_VT_MSK (1UL << SCB_HFSR_DEBUG_VT_POS)
 
-#endif /* ARCH_SCB_REGS_H */
+#endif /* ARCH_HARDWARE_SCB_REGS_H */

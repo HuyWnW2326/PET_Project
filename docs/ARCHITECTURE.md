@@ -26,15 +26,12 @@ Makefile                         single build file for the whole project
 CLAUDE.md                        entry point for AI-assisted sessions
 config/config.h                  all CONFIG_* macros, force-included everywhere
 arch/arm/cortex-m3/
-    include/arch/                reg.h
-                                 scb_regs.h  scb.h
-                                 nvic_regs.h nvic.h
-                                 systick_regs.h systick.h
-                                 irq.h critical.h
-    src/                         scb.c nvic.c systick.c irq.c critical.c
+    include/arch/                reg.h irq.h scb.h nvic.h systick.h
+    include/arch/hardware/       scb_regs.h nvic_regs.h systick_regs.h
+    src/                         scb.c nvic.c systick.c irq.c
 chip/stm32f103/
-    include/chip/                chip.h (contract with arch), irq.h, memmap.h, peripheral_id.h, pinmap.h,
-                                 <peri>_regs.h, <peri>.h
+    include/chip/                chip.h (contract with arch), irq.h, memmap.h, pinmap.h, <peri>.h
+    include/chip/hardware/       <peri>_regs.h
     src/                         startup.c vectors.c <peri>.c
     ld/                          stm32f103c8.ld
 lib/
@@ -52,6 +49,11 @@ drivers/include/drivers/         external ICs and upper-half (OS-facing) drivers
 board/<name>/include/board/      pin map, IRQ priority table (M5)
 app/<name>/                      applications: blinky, balance_car
 ```
+
+The top of `include/<namespace>/` holds what users of a layer include: driver APIs and facts
+about the chip. `hardware/` holds the register maps, which drivers include and users normally do
+not (CODING_STANDARD §2.8). A file is created only when its ROADMAP item starts: no empty
+placeholders (`critical.h`/`critical.c` come with the critical section, `dbgmcu*` with DBGMCU).
 
 Deliberately **not** present until needed: fault handler file (faults fall into `Default_Handler`),
 host unit tests, split makefiles.
@@ -170,7 +172,7 @@ The BSP stays independent of the OS; the port plugs in through these points only
 
 ## 7. Reference peripheral
 
-**RCC** (`rcc_regs.h`, `rcc.h`, `rcc.c`) is the reference shape. Every later peripheral copies
+**RCC** (`hardware/rcc_regs.h`, `rcc.h`, `rcc.c`) is the reference shape. Every later peripheral copies
 its structure: file order, header layout, naming, how registers are touched and how errors are
 returned. What RCC cannot show (several instances, an interrupt handler) is fixed by the first
 peripheral that needs it (GPIO for instances, EXTI/USART for interrupts) and added here.

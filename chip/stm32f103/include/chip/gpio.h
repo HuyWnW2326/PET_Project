@@ -84,7 +84,7 @@
 #define GPIO_CFG_PIN14 (14UL)
 #define GPIO_CFG_PIN15 (15UL)
 
-/* Field positions, for code that decodes or adjusts a cfgset */
+/* Field positions */
 #define GPIO_CFG_PIN_MSK  0xFUL
 #define GPIO_CFG_PORT_POS 4U
 #define GPIO_CFG_PORT_MSK (0x7UL << GPIO_CFG_PORT_POS)

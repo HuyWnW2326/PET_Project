@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #include "arch/nvic.h"
-#include "arch/nvic_regs.h"
+#include "arch/hardware/nvic_regs.h"
 #include "arch/reg.h"
 #include "chip/chip.h"
 #include "lib/err.h"

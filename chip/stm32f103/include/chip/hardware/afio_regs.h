@@ -1,24 +1,24 @@
-/* chip/stm32f103/include/chip/afio_regs.h */
+/* chip/stm32f103/include/chip/hardware/afio_regs.h */
 
-#ifndef CHIP_AFIO_REGS_H
-#define CHIP_AFIO_REGS_H
+#ifndef CHIP_HARDWARE_AFIO_REGS_H
+#define CHIP_HARDWARE_AFIO_REGS_H
 
 #include <stdint.h>
 
 #include "chip/memmap.h"
 
-/* Needs the AFIO clock; 32-bit accesses only. */
+/* 32-bit access only; clock: RCC_AFIO. */
 
 typedef struct
 {
     volatile uint32_t EVCR;      /* 0x00, out of scope */
-    volatile uint32_t MAPR;      /* 0x04 */
-    volatile uint32_t EXTICR[4]; /* 0x08..0x14: AFIO_EXTICR1..4 */
+    volatile uint32_t MAPR;      /* 0x04, SWJ_CFG write-only */
+    volatile uint32_t EXTICR[4]; /* 0x08, AFIO_EXTICR1..4 */
 } afio_regs_t;
 
 #define AFIO ((afio_regs_t *)AFIO_BASE)
 
-/* AFIO_MAPR: SWJ_CFG is write-only and reads back undefined, so write the register whole. */
+/* AFIO_MAPR */
 
 #define AFIO_MAPR_SPI1_REMAP_POS 0U /* 1: NSS PA15, SCK PB3, MISO PB4, MOSI PB5 */
 #define AFIO_MAPR_SPI1_REMAP_MSK (1UL << AFIO_MAPR_SPI1_REMAP_POS)
@@ -57,7 +57,7 @@ typedef struct
 #define AFIO_MAPR_SWJ_CFG_NOJNTRST 1UL /* JTAG + SWD without NJTRST: frees PB4 */
 #define AFIO_MAPR_SWJ_CFG_SWD      2UL /* SWD only: frees PA15, PB3, PB4 */
 
-/* AFIO_EXTICR1..4: 4 bits per EXTI line */
+/* AFIO_EXTICR1..4 */
 
 #define AFIO_EXTICR1_EXTI0_POS 0U
 #define AFIO_EXTICR1_EXTI0_MSK (0xFUL << AFIO_EXTICR1_EXTI0_POS)
@@ -95,11 +95,11 @@ typedef struct
 #define AFIO_EXTICR4_EXTI15_POS 12U
 #define AFIO_EXTICR4_EXTI15_MSK (0xFUL << AFIO_EXTICR4_EXTI15_POS)
 
-/* EXTIx values, shared by every line of EXTICR1..4 */
+/* AFIO_EXTICRx EXTIy values */
 
 #define AFIO_EXTICR1_EXTI_PA 0UL
 #define AFIO_EXTICR1_EXTI_PB 1UL
 #define AFIO_EXTICR1_EXTI_PC 2UL
 #define AFIO_EXTICR1_EXTI_PD 3UL
 
-#endif /* CHIP_AFIO_REGS_H */
+#endif /* CHIP_HARDWARE_AFIO_REGS_H */

@@ -53,7 +53,7 @@ A peripheral is marked done only when **all** of the following hold:
 ### 2.2 Files
 | Kind | Pattern | Example |
 |---|---|---|
-| Registers (one block per file) | `<peri>_regs.h` | `gpio_regs.h`, `scb_regs.h` |
+| Registers (one block per file) | `hardware/<peri>_regs.h` | `chip/hardware/gpio_regs.h`, `arch/hardware/scb_regs.h` |
 | Driver API | `<peri>.h` / `<peri>.c` | `gpio.h`, `gpio.c` |
 
 ### 2.3 Functions — `<peri>_<func>`
@@ -93,10 +93,10 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
   /* chip/memmap.h */
   #define GPIOA_BASE  0x40010800UL
 
-  /* chip/gpio_regs.h */
+  /* chip/hardware/gpio_regs.h */
   #define GPIOA       ((gpio_regs_t *)GPIOA_BASE)
   ```
-- Core registers (SCB, NVIC, SysTick) are fixed by ARM (PM0056) and identical on every Cortex-M3; their `_BASE` is defined in their own `arch/<blk>_regs.h`, since arch may not include `chip/memmap.h`.
+- Core registers (SCB, NVIC, SysTick) are fixed by ARM (PM0056) and identical on every Cortex-M3; their `_BASE` is defined in their own `arch/hardware/<blk>_regs.h`, since arch may not include `chip/memmap.h`.
 - Field: `<PERI>_<REG>_<FIELD>_POS` and `<PERI>_<REG>_<FIELD>_MSK`
   ```c
   #define RCC_CR_HSEON_POS   16U
@@ -130,8 +130,16 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 ### 2.8 Includes and include guards (FINAL)
 - Project headers are included **with their namespace** and in quotes: `#include "arch/nvic.h"`, `#include "chip/irq.h"`, `#include "lib/err.h"`. Standard headers use angle brackets: `#include <stdint.h>`.
 - Order: standard headers, one blank line, project headers. Each group is sorted alphabetically.
-- The guard is the namespaced include path in uppercase, with `/` and `.` replaced by `_`: `"arch/nvic.h"` → `ARCH_NVIC_H`, `"chip/gpio_regs.h"` → `CHIP_GPIO_REGS_H`, `"lib/err.h"` → `LIB_ERR_H`.
+- The guard is the namespaced include path in uppercase, with `/` and `.` replaced by `_`: `"arch/nvic.h"` → `ARCH_NVIC_H`, `"chip/hardware/gpio_regs.h"` → `CHIP_HARDWARE_GPIO_REGS_H`, `"lib/err.h"` → `LIB_ERR_H`.
 - Exception: `config/config.h` uses `PROJECT_CONFIG_H`, because `CONFIG_` is reserved (2.1).
+- **(FINAL)** A public API header includes its `hardware/<peri>_regs.h` only when its prototypes
+  take that header's field value macros (`rcc.h`, `flash.h`, `afio.h`, `exti.h`, `scb.h`). Otherwise
+  it does not, so code using the API does not see the register struct.
+- **(FINAL)** A `.c` file includes every header whose names it uses directly (its own API header,
+  its register header, `arch/reg.h`, ...) and does not rely on another header pulling it in.
+  Field value macros that an API takes as arguments count as part of that API: `clock.c` passes
+  `RCC_CFGR_*` to `rcc_set_ppre1()` and needs only `"chip/rcc.h"`. A file that touches the
+  registers (`RCC->CFGR`) includes the register header itself.
 - Use `#ifndef` / `#define` / `#endif`, not `#pragma once`. The closing `#endif` carries a comment with the guard name, e.g. `#endif /* ARCH_NVIC_H */`.
 
 ---
@@ -203,10 +211,58 @@ Examples: `rcc_enable(id)`, `gpio_config(cfgset)`, `gpio_write(cfgset, level)`, 
 - Indent 4 spaces, no tabs. Maximum 100 columns. **(FINAL)** `{` always on its own line (Allman) for function definitions and for `if/for/while/switch/struct` alike. A single statement after `if/for/while` still needs `{}`.
 - `.clang-format` fixes the style (no manual arguments; needs clang-format >= 14). Before committing, `clang-format --dry-run --Werror` over `arch/`, `chip/`, `config/` and `lib/` must print nothing.
 - **(FINAL)** All code, comments and documents (`docs/`, including this file) are written in **English**.
-- **(FINAL)** Minimal comments: comment only when it adds real information (explain **why**, never restate what the code does). No comments scattered everywhere.
-- **(FINAL)** No document references in code (no `RM0008 §9.3`, `Table 25`, `PM0075`, `DS5319`): the register and field names are enough to look things up, and explanations belong in `docs/`. A section header is the name only, e.g. `/* SPI1 */`. A comment stays only for a non-obvious *why*: a write-only field, an erratum workaround, a deliberate deviation from the manual.
-- **(FINAL)** Exception to minimal comments: a numeric constant that is a frequency, time, size or baud rate and has more than 4 digits carries a trailing comment with the value in readable units, so nobody has to count zeros: `8000000UL /* 8 MHz */`, `0x10000UL /* 64 KB */`, `115200UL /* 115.2 kbaud */`.
-- **(FINAL)** The first comment line of every `.c`, `.h` and `.ld` file is its full path from the repository root and nothing else, e.g. `/* arch/arm/cortex-m3/include/arch/nvic.h */`. The comment is followed by one blank line. This rule does not apply to the `Makefile`.
+- **(FINAL)** ASCII only in code and comments.
+
+### 7.1 Comments (FINAL)
+
+Based on the commenting rules of the Linux kernel style, without kernel-doc tags. Comments are
+written for someone who reads only the code: the project is published without the vendor
+manuals and without the history of the decisions.
+
+**Content.** Explain *what a caller must know* (in headers) or *why* (in `.c` files); never
+restate the code. Never name a document, a section, table, figure or page number, an erratum ID,
+another project (NuttX, CMSIS, HAL) or a file in `docs/`. Register and field names are enough to
+look things up; reasoning and history belong in `docs/`.
+
+**Syntax.** Only `/* ... */`, never `//`. A multi-line block starts every continuation line with
+` * ` and closes with ` */` on the last text line (clang-format keeps it that way).
+
+There are exactly six kinds of comment:
+
+| Kind | Where | Form | Example |
+|---|---|---|---|
+| Path | first line of every `.c`, `.h`, `.ld` | the full path from the repository root, then one blank line | `/* chip/stm32f103/src/exti.c */` |
+| Section | above a group of definitions | the name only, no period | `/* SPI1 */`, `/* RCC_CR */`, `/* PLL */` |
+| API | public header, above a function, a macro or a group of related ones | full sentences with periods: what it does for the caller, ordering and preconditions | `/* Call once, after irq_init(). */` |
+| Error | trailing, on a prototype that returns `int` | `-ERR_<X> <condition>`, no period; several separated by `;` | `/* -ERR_BUSY if already attached */` |
+| Why | `.c`, on the line above the statement | full sentences with periods | `/* ODR before the mode, so a new output never shows the previous level. */` |
+| Note | trailing, on a macro, member or statement | a short lowercase fragment, no period | `/* 8 MHz */`, `/* 0x14, rc_w1 */` |
+
+**Register headers (`<peri>_regs.h`).**
+- At most one note under the includes, for a chip peripheral: access width and clock, e.g.
+  `/* 32-bit access only; clock: RCC_AFIO. */`. Core registers (arch) need none: the member
+  types show the width.
+- Every struct member, `RESERVED<N>` included, has a note with its offset: `/* 0x14 */`. The
+  access type, when it is not plain read/write, follows the offset: `write-only`, `read-only`,
+  `rc_w1`, `rc_w0`; then `out of scope` when it applies. Example:
+  `volatile uint32_t PR; /* 0x14, rc_w1, undefined at reset */`.
+- Each register's field macros start with a section comment that is the register name only:
+  `/* EXTI_PR */`. Behaviour the code must respect goes in the note of the member or of the field
+  macro it concerns, or as a *why* comment in the `.c` that relies on it.
+
+**Public headers.** Every public function is covered by an API comment, its own or its group's.
+The exceptions are the obvious getters and setters inside a group whose comment already says
+what they act on. Arguments that take register field values name the macros: `sw: RCC_CFGR_SW_*`.
+
+**Numbers.** A frequency, time, size or baud rate with more than 4 digits carries a note with
+the value in readable units, so nobody has to count zeros: `8000000UL /* 8 MHz */`,
+`0x10000UL /* 64 KB */`, `115200UL /* 115.2 kbaud */`.
+
+**Names that differ from the manual.** Code uses the correct name or bit, and the difference is
+recorded here, not in the code:
+- `SCB_ICSR_RETTOBASE`: the Cortex-M3 programming manual misspells it `RETOBASE`.
+- `SCB_CFSR_IACCVIOL` is bit 0: the Cortex-M3 programming manual prints bit 1 (a typo; `DACCVIOL`
+  is bit 1).
 
 ---
 
@@ -281,7 +337,7 @@ bit:  6 5 | 4 3 2 1 0
 | BIT | 4–0 | Bit position in the ENR/RSTR register |
 | BUS | 6–5 | 0 = AHB, 1 = APB1, 2 = APB2 |
 
-- The ID macro is `RCC_ID(bus, bit)`. `BUS_AHB`, `BUS_APB1`, `BUS_APB2` and `RCC_ID` are defined in `"chip/peripheral_id.h"`, together with the peripheral IDs.
+- The ID macro is `RCC_ID(bus, bit)`. `BUS_AHB`, `BUS_APB1`, `BUS_APB2` and `RCC_ID` are defined in `"chip/rcc.h"`, together with the peripheral IDs.
 - The BUS field selects the register: ENR = AHBENR / APB1ENR / APB2ENR; RSTR = APB1RSTR / APB2RSTR.
 - **AHB has no RSTR**: `rcc_reset()` with an AHB ID returns `-ERR_NOSYS`.
 - Examples (re-check against RM0008 when writing for real): `RCC_USART1 = RCC_ID(BUS_APB2, 14)`, `RCC_TIM2 = RCC_ID(BUS_APB1, 0)`, `RCC_DMA1 = RCC_ID(BUS_AHB, 0)`.

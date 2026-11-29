@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "chip/hardware/afio_regs.h"
+
 /* GPIO lines 0..15, interrupt mode only. The callback runs in interrupt context. */
 typedef void (*exti_cb_t)(uint32_t line, void *arg);
 

@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#include "chip/afio_regs.h"
+#include "chip/hardware/afio_regs.h"
 
 /* Effective AFIO_MAPR field values: config.h value or default. chip/pinmap.h uses the same
  * values. */

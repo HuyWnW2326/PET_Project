@@ -1,22 +1,22 @@
-/* chip/stm32f103/include/chip/gpio_regs.h */
+/* chip/stm32f103/include/chip/hardware/gpio_regs.h */
 
-#ifndef CHIP_GPIO_REGS_H
-#define CHIP_GPIO_REGS_H
+#ifndef CHIP_HARDWARE_GPIO_REGS_H
+#define CHIP_HARDWARE_GPIO_REGS_H
 
 #include <stdint.h>
 
 #include "chip/memmap.h"
 
-/* 32-bit accesses only. */
+/* 32-bit access only; clock: RCC_GPIOx. */
 
 typedef struct
 {
     volatile uint32_t CRL;  /* 0x00 */
     volatile uint32_t CRH;  /* 0x04 */
-    volatile uint32_t IDR;  /* 0x08 */
+    volatile uint32_t IDR;  /* 0x08, read-only */
     volatile uint32_t ODR;  /* 0x0C */
-    volatile uint32_t BSRR; /* 0x10 */
-    volatile uint32_t BRR;  /* 0x14 */
+    volatile uint32_t BSRR; /* 0x10, write-only, BSy wins over BRy */
+    volatile uint32_t BRR;  /* 0x14, write-only */
     volatile uint32_t LCKR; /* 0x18, out of scope */
 } gpio_regs_t;
 
@@ -95,7 +95,7 @@ typedef struct
 #define GPIO_CRH_CNF15_POS  30U
 #define GPIO_CRH_CNF15_MSK  (0x3UL << GPIO_CRH_CNF15_POS)
 
-/* MODEy / CNFy values, shared by CRL and CRH */
+/* GPIOx_CRL / GPIOx_CRH MODEy, CNFy values */
 
 #define GPIO_CRL_MODE_INPUT        0UL
 #define GPIO_CRL_MODE_OUTPUT_10MHZ 1UL
@@ -145,7 +145,7 @@ typedef struct
 #define GPIO_IDR_IDR15_POS 15U
 #define GPIO_IDR_IDR15_MSK (1UL << GPIO_IDR_IDR15_POS)
 
-/* GPIOx_ODR: change single bits through BSRR/BRR */
+/* GPIOx_ODR */
 
 #define GPIO_ODR_ODR0_POS  0U
 #define GPIO_ODR_ODR0_MSK  (1UL << GPIO_ODR_ODR0_POS)
@@ -180,7 +180,7 @@ typedef struct
 #define GPIO_ODR_ODR15_POS 15U
 #define GPIO_ODR_ODR15_MSK (1UL << GPIO_ODR_ODR15_POS)
 
-/* GPIOx_BSRR (write-only): BSy wins over BRy */
+/* GPIOx_BSRR */
 
 #define GPIO_BSRR_BS0_POS  0U
 #define GPIO_BSRR_BS0_MSK  (1UL << GPIO_BSRR_BS0_POS)
@@ -215,8 +215,6 @@ typedef struct
 #define GPIO_BSRR_BS15_POS 15U
 #define GPIO_BSRR_BS15_MSK (1UL << GPIO_BSRR_BS15_POS)
 
-/* GPIOx_BSRR reset bits */
-
 #define GPIO_BSRR_BR0_POS  16U
 #define GPIO_BSRR_BR0_MSK  (1UL << GPIO_BSRR_BR0_POS)
 #define GPIO_BSRR_BR1_POS  17U
@@ -250,7 +248,7 @@ typedef struct
 #define GPIO_BSRR_BR15_POS 31U
 #define GPIO_BSRR_BR15_MSK (1UL << GPIO_BSRR_BR15_POS)
 
-/* GPIOx_BRR (write-only) */
+/* GPIOx_BRR */
 
 #define GPIO_BRR_BR0_POS  0U
 #define GPIO_BRR_BR0_MSK  (1UL << GPIO_BRR_BR0_POS)
@@ -285,4 +283,4 @@ typedef struct
 #define GPIO_BRR_BR15_POS 15U
 #define GPIO_BRR_BR15_MSK (1UL << GPIO_BRR_BR15_POS)
 
-#endif /* CHIP_GPIO_REGS_H */
+#endif /* CHIP_HARDWARE_GPIO_REGS_H */

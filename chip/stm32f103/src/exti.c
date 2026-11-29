@@ -9,7 +9,7 @@
 #include "arch/reg.h"
 #include "chip/afio.h"
 #include "chip/exti.h"
-#include "chip/exti_regs.h"
+#include "chip/hardware/exti_regs.h"
 #include "chip/irq.h"
 #include "lib/err.h"
 
