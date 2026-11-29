@@ -49,8 +49,7 @@ CFLAGS += -include $(CONFIG_H)
 # Sources
 # ---------------------------------------------------------------------------
 
-ARCH_SRCS = $(ARCH_DIR)/src/critical.c \
-            $(ARCH_DIR)/src/irq.c \
+ARCH_SRCS = $(ARCH_DIR)/src/irq.c \
             $(ARCH_DIR)/src/nvic.c \
             $(ARCH_DIR)/src/scb.c \
             $(ARCH_DIR)/src/systick.c
@@ -62,8 +61,7 @@ CHIP_SRCS = $(CHIP_DIR)/src/startup.c \
             $(CHIP_DIR)/src/flash.c \
             $(CHIP_DIR)/src/gpio.c \
             $(CHIP_DIR)/src/afio.c \
-            $(CHIP_DIR)/src/exti.c \
-            $(CHIP_DIR)/src/dbgmcu.c
+            $(CHIP_DIR)/src/exti.c
 
 LIB_SRCS = lib/src/err.c
 

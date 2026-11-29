@@ -1,7 +1,7 @@
-/* arch/arm/cortex-m3/include/arch/systick_regs.h */
+/* arch/arm/cortex-m3/include/arch/hardware/systick_regs.h */
 
-#ifndef ARCH_SYSTICK_REGS_H
-#define ARCH_SYSTICK_REGS_H
+#ifndef ARCH_HARDWARE_SYSTICK_REGS_H
+#define ARCH_HARDWARE_SYSTICK_REGS_H
 
 #include <stdint.h>
 
@@ -9,13 +9,15 @@
 
 typedef struct
 {
-    volatile uint32_t CTRL;
-    volatile uint32_t LOAD;
-    volatile uint32_t VAL;
-    volatile uint32_t CALIB;
+    volatile uint32_t CTRL;  /* 0x00 */
+    volatile uint32_t LOAD;  /* 0x04 */
+    volatile uint32_t VAL;   /* 0x08, any write clears it */
+    volatile uint32_t CALIB; /* 0x0C, read-only */
 } systick_regs_t;
 
 #define SYSTICK ((systick_regs_t *)SYSTICK_BASE)
+
+/* SYSTICK_CTRL */
 
 #define SYSTICK_CTRL_ENABLE_POS    0U
 #define SYSTICK_CTRL_ENABLE_MSK    (1UL << SYSTICK_CTRL_ENABLE_POS)
@@ -26,11 +28,17 @@ typedef struct
 #define SYSTICK_CTRL_COUNTFLAG_POS 16U
 #define SYSTICK_CTRL_COUNTFLAG_MSK (1UL << SYSTICK_CTRL_COUNTFLAG_POS)
 
+/* SYSTICK_LOAD */
+
 #define SYSTICK_LOAD_RELOAD_POS 0U
 #define SYSTICK_LOAD_RELOAD_MSK (0xFFFFFFUL << SYSTICK_LOAD_RELOAD_POS)
 
+/* SYSTICK_VAL */
+
 #define SYSTICK_VAL_CURRENT_POS 0U
 #define SYSTICK_VAL_CURRENT_MSK (0xFFFFFFUL << SYSTICK_VAL_CURRENT_POS)
+
+/* SYSTICK_CALIB */
 
 #define SYSTICK_CALIB_TENMS_POS 0U
 #define SYSTICK_CALIB_TENMS_MSK (0xFFFFFFUL << SYSTICK_CALIB_TENMS_POS)
@@ -39,4 +47,4 @@ typedef struct
 #define SYSTICK_CALIB_NOREF_POS 31U
 #define SYSTICK_CALIB_NOREF_MSK (1UL << SYSTICK_CALIB_NOREF_POS)
 
-#endif /* ARCH_SYSTICK_REGS_H */
+#endif /* ARCH_HARDWARE_SYSTICK_REGS_H */

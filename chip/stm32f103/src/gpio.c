@@ -7,8 +7,7 @@
 #include "chip/afio.h"
 #include "chip/exti.h"
 #include "chip/gpio.h"
-#include "chip/gpio_regs.h"
-#include "chip/peripheral_id.h"
+#include "chip/hardware/gpio_regs.h"
 #include "chip/rcc.h"
 #include "lib/err.h"
 

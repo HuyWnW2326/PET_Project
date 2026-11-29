@@ -4,7 +4,7 @@
 
 #include "arch/reg.h"
 #include "arch/scb.h"
-#include "arch/scb_regs.h"
+#include "arch/hardware/scb_regs.h"
 #include "chip/chip.h"
 #include "lib/err.h"
 

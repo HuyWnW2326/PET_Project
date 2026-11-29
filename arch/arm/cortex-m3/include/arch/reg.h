@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+/* Every register access goes through these helpers; the width is part of the name. */
+
 static inline uint32_t reg_read32(const volatile uint32_t *reg)
 {
     return *reg;
@@ -15,6 +17,7 @@ static inline void reg_write32(volatile uint32_t *reg, uint32_t value)
     *reg = value;
 }
 
+/* Read-modify-write (this and the two below): never on registers with rc_w1 or write-only bits. */
 static inline void reg_modify32(volatile uint32_t *reg, uint32_t mask, uint32_t value)
 {
     uint32_t tmp = *reg;

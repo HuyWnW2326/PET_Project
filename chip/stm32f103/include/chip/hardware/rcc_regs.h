@@ -1,13 +1,13 @@
-/* chip/stm32f103/include/chip/rcc_regs.h */
+/* chip/stm32f103/include/chip/hardware/rcc_regs.h */
 
-#ifndef CHIP_RCC_REGS_H
-#define CHIP_RCC_REGS_H
+#ifndef CHIP_HARDWARE_RCC_REGS_H
+#define CHIP_HARDWARE_RCC_REGS_H
 
 #include <stdint.h>
 
 #include "chip/memmap.h"
 
-/* STM32F103C8T6 fields only; out-of-scope registers keep their place in the struct. */
+/* 32-bit access only; always clocked. */
 
 typedef struct
 {
@@ -129,7 +129,6 @@ typedef struct
 #define RCC_CFGR_USBPRE_DIV1   1UL
 
 /* RCC_APB2RSTR */
-/* bit positions match RCC_APB2ENR */
 
 #define RCC_APB2RSTR_AFIORST_POS   0U
 #define RCC_APB2RSTR_AFIORST_MSK   (1UL << RCC_APB2RSTR_AFIORST_POS)
@@ -153,7 +152,6 @@ typedef struct
 #define RCC_APB2RSTR_USART1RST_MSK (1UL << RCC_APB2RSTR_USART1RST_POS)
 
 /* RCC_APB1RSTR */
-/* bit positions match RCC_APB1ENR */
 
 #define RCC_APB1RSTR_TIM2RST_POS   0U
 #define RCC_APB1RSTR_TIM2RST_MSK   (1UL << RCC_APB1RSTR_TIM2RST_POS)
@@ -179,7 +177,6 @@ typedef struct
 #define RCC_APB1RSTR_CANRST_MSK    (1UL << RCC_APB1RSTR_CANRST_POS)
 
 /* RCC_AHBENR */
-/* SRAMEN and FLITFEN are out of scope */
 
 #define RCC_AHBENR_DMA1EN_POS 0U
 #define RCC_AHBENR_DMA1EN_MSK (1UL << RCC_AHBENR_DMA1EN_POS)
@@ -234,4 +231,4 @@ typedef struct
 #define RCC_APB1ENR_CANEN_POS    25U
 #define RCC_APB1ENR_CANEN_MSK    (1UL << RCC_APB1ENR_CANEN_POS)
 
-#endif /* CHIP_RCC_REGS_H */
+#endif /* CHIP_HARDWARE_RCC_REGS_H */

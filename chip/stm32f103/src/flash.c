@@ -5,7 +5,7 @@
 
 #include "arch/reg.h"
 #include "chip/flash.h"
-#include "chip/flash_regs.h"
+#include "chip/hardware/flash_regs.h"
 #include "lib/err.h"
 
 /* Read access */

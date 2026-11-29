@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "chip/flash_regs.h"
+#include "chip/hardware/flash_regs.h"
 
 /* Read access (ACR). latency: FLASH_ACR_LATENCY_WS*. Raise the latency before raising SYSCLK,
  * lower it after lowering SYSCLK. */

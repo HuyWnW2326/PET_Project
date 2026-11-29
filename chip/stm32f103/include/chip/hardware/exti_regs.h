@@ -1,14 +1,13 @@
-/* chip/stm32f103/include/chip/exti_regs.h */
+/* chip/stm32f103/include/chip/hardware/exti_regs.h */
 
-#ifndef CHIP_EXTI_REGS_H
-#define CHIP_EXTI_REGS_H
+#ifndef CHIP_HARDWARE_EXTI_REGS_H
+#define CHIP_HARDWARE_EXTI_REGS_H
 
 #include <stdint.h>
 
 #include "chip/memmap.h"
 
-/* No clock enable bit; 32-bit accesses only. Bit n of every register is line n. Lines 16..18
- * (PVD, RTC alarm, USB wake-up) are out of scope and have no field macros. */
+/* 32-bit access only; no clock enable. Bit n of every register is line n. */
 
 typedef struct
 {
@@ -17,7 +16,7 @@ typedef struct
     volatile uint32_t RTSR;  /* 0x08 */
     volatile uint32_t FTSR;  /* 0x0C */
     volatile uint32_t SWIER; /* 0x10 */
-    volatile uint32_t PR;    /* 0x14 */
+    volatile uint32_t PR;    /* 0x14, rc_w1, undefined at reset */
 } exti_regs_t;
 
 #define EXTI ((exti_regs_t *)EXTI_BASE)
@@ -57,7 +56,7 @@ typedef struct
 #define EXTI_IMR_MR15_POS 15U
 #define EXTI_IMR_MR15_MSK (1UL << EXTI_IMR_MR15_POS)
 
-/* EXTI_RTSR: an edge during the write of this register is lost */
+/* EXTI_RTSR */
 
 #define EXTI_RTSR_TR0_POS  0U
 #define EXTI_RTSR_TR0_MSK  (1UL << EXTI_RTSR_TR0_POS)
@@ -92,7 +91,7 @@ typedef struct
 #define EXTI_RTSR_TR15_POS 15U
 #define EXTI_RTSR_TR15_MSK (1UL << EXTI_RTSR_TR15_POS)
 
-/* EXTI_FTSR: an edge during the write of this register is lost */
+/* EXTI_FTSR */
 
 #define EXTI_FTSR_TR0_POS  0U
 #define EXTI_FTSR_TR0_MSK  (1UL << EXTI_FTSR_TR0_POS)
@@ -127,7 +126,7 @@ typedef struct
 #define EXTI_FTSR_TR15_POS 15U
 #define EXTI_FTSR_TR15_MSK (1UL << EXTI_FTSR_TR15_POS)
 
-/* EXTI_SWIER: writing 1 sets the line's PR bit; cleared with it */
+/* EXTI_SWIER */
 
 #define EXTI_SWIER_SWIER0_POS  0U
 #define EXTI_SWIER_SWIER0_MSK  (1UL << EXTI_SWIER_SWIER0_POS)
@@ -162,7 +161,7 @@ typedef struct
 #define EXTI_SWIER_SWIER15_POS 15U
 #define EXTI_SWIER_SWIER15_MSK (1UL << EXTI_SWIER_SWIER15_POS)
 
-/* EXTI_PR (rc_w1, undefined at reset): clear by writing only the line's bit, never RMW */
+/* EXTI_PR */
 
 #define EXTI_PR_PR0_POS  0U
 #define EXTI_PR_PR0_MSK  (1UL << EXTI_PR_PR0_POS)
@@ -197,4 +196,4 @@ typedef struct
 #define EXTI_PR_PR15_POS 15U
 #define EXTI_PR_PR15_MSK (1UL << EXTI_PR_PR15_POS)
 
-#endif /* CHIP_EXTI_REGS_H */
+#endif /* CHIP_HARDWARE_EXTI_REGS_H */

@@ -9,7 +9,7 @@
 
 #define CLOCK_HSI_HZ 8000000UL /* 8 MHz */
 
-/* Dividers derived from config.h at build time */
+/* Build-time dividers */
 
 #if (CONFIG_HSE_FREQ_HZ < 4000000UL) || (CONFIG_HSE_FREQ_HZ > 16000000UL)
 #error "CONFIG_HSE_FREQ_HZ must be 4..16 MHz"
@@ -48,7 +48,7 @@
 #define CLOCK_ADCPRE RCC_CFGR_ADCPRE_DIV6
 #endif
 
-/* USB needs 48 MHz: PLL 72 MHz / 1.5 or PLL 48 MHz / 1 */
+/* USB needs 48 MHz: PLL 72 MHz / 1.5 or PLL 48 MHz / 1. */
 #if CONFIG_SYSCLK_HZ == 48000000UL
 #define CLOCK_USBPRE RCC_CFGR_USBPRE_DIV1
 #else

@@ -4,9 +4,8 @@
 #include <stdint.h>
 
 #include "arch/reg.h"
-#include "chip/peripheral_id.h"
 #include "chip/rcc.h"
-#include "chip/rcc_regs.h"
+#include "chip/hardware/rcc_regs.h"
 #include "lib/err.h"
 
 /* Ready-flag polling bound: well over 100 ms at 8 MHz; HSE starts in about 2 ms. */
@@ -193,7 +192,7 @@ uint32_t rcc_get_pllmul(void)
 
 int rcc_set_sw(uint32_t sw)
 {
-    BSP_ASSERT(sw <= RCC_CFGR_SW_PLL); /* 0b11 is "not allowed" */
+    BSP_ASSERT(sw <= RCC_CFGR_SW_PLL); /* 0b11 is reserved */
 
     rcc_set_cfgr_field(RCC_CFGR_SW_MSK, RCC_CFGR_SW_POS, sw);
     return rcc_wait_flag(&RCC->CFGR, RCC_CFGR_SWS_MSK, sw << RCC_CFGR_SWS_POS);

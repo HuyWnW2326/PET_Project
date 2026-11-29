@@ -8,9 +8,8 @@
 /* Clock policy on top of rcc.c and flash.c; frequencies are chosen in config.h. */
 
 /* Bring the clock tree from the reset state (HSI 8 MHz) to CONFIG_SYSCLK_HZ. Call once, from
- * main(), before any driver. Returns 0, or -ERR_TIMEOUT if HSE or the PLL did not start; the
- * chip then keeps running on HSI 8 MHz. */
-int clock_init(void);
+ * main(), before any driver. On failure the chip keeps running on HSI 8 MHz. */
+int clock_init(void); /* -ERR_TIMEOUT if HSE or the PLL did not start */
 
 /* Frequencies in Hz, computed from the RCC registers. Only the HSE crystal frequency comes from
  * CONFIG_HSE_FREQ_HZ, since the hardware cannot measure it. */
