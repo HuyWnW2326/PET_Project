@@ -3,9 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "arch/hardware/systick_regs.h"
 #include "arch/reg.h"
 #include "arch/systick.h"
-#include "arch/hardware/systick_regs.h"
 #include "lib/err.h"
 
 static volatile uint32_t g_systick_ticks;

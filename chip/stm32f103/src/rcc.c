@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 #include "arch/reg.h"
-#include "chip/rcc.h"
 #include "chip/hardware/rcc_regs.h"
+#include "chip/rcc.h"
 #include "lib/err.h"
 
 /* Ready-flag polling bound: well over 100 ms at 8 MHz; HSE starts in about 2 ms. */

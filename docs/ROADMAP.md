@@ -42,7 +42,7 @@ Current milestone: **M2** (M1 code written; M0 linking and flashing deferred, so
 | `chip/pinmap.h` (pin cfgsets per peripheral, selected by the same `AFIO_*` values) | SW | 77 signals checked against an independent RM0008 table for 10 remap configs, and through `gpio_config()`; I2C SMBA pins left to the I2C driver decision |
 | EXTI | SW | lines 0..15, interrupt only (no EMR); `exti.c` owns the 7 vectors and calls one callback per line; edges come from the GPIO `cfgset`. Builds with and without `CONFIG_ASSERT`; dispatch, attach/detach order, single-bit PR clears, port-conflict assert, the `gpio_config()` edge bits and the line release in `gpio_deinit()` checked in a host simulation. First board test: `exti_set_pending()` (SWIER) needs no external circuit |
 | DBGMCU | - | |
-| USART1 (polling) + minimal printf | - | |
+| USART1 (polling) + minimal printf | WIP | driver `SW`: USART1..3 (CODING_STANDARD §8.4), async, parity, 1/2 stop bits, polling; BRR, register order, pin order, error flags and timeouts checked in a host simulation. Interrupts and DMA in M4. printf: not started |
 
 ## M3 — uC/OS-II port
 | Item | Status | Notes |
@@ -58,7 +58,7 @@ Current milestone: **M2** (M1 code written; M0 linking and flashing deferred, so
 | TIM1, TIM2/3/4 (PWM, encoder, input capture) | - | |
 | I2C1/2 | - | check ES096 errata; bus recovery reconfigures SCL at runtime: revisit the no-critical-section rule of `gpio_config()` (CODING_STANDARD §8.1) |
 | ADC1/2 | - | battery voltage |
-| USART2/3 | - | |
+| USART2/3 | - | polling driver exists (M2); add interrupt + ring buffer and DMA |
 
 ## M5 — Balance robot application
 | Item | Status | Notes |

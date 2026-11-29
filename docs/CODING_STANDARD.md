@@ -24,6 +24,7 @@ Every item in this document is FINAL. To change a rule: edit this document first
   - AFIO: event output (`AFIO_EVCR`), `AFIO_MAPR2` (TIM9..14, FSMC: not on the C8T6), the `AFIO_MAPR` remaps whose pins the LQFP48 lacks (USART2, USART3, TIM1 full, TIM3 full, TIM4, CAN on PD0/PD1, PD01) and the high-density bits 20:16. `SWJ_CFG = 100` is refused.
   - SPI slave mode and SPI multi-master NSS input (SPI is master only; RM0008 Table 25 slave pin modes are not mapped).
   - GPIO configuration lock (`GPIOx_LCKR`). The register stays in the struct; no field macros, no API.
+  - USART: send break (`SBK`), mute mode (`RWU`, `WAKE`, `ADD`), LIN (`LINEN`, `LBDL`, `LBDIE`, `LBD`), synchronous mode and the CK pin (`CLKEN`, `CPOL`, `CPHA`, `LBCL`), hardware flow control (`CTSE`, `RTSE`, `CTSIE`, `CTS`), single-wire half-duplex (`HDSEL`), IrDA (`IREN`, `IRLP`), smartcard (`SCEN`, `NACK`, 0.5 and 1.5 stop bits) and `USART_GTPR`. Interrupts and DMA are not out of scope: they come in M4.
   - EXTI: event mode (`EXTI_EMR`, wake-up from `WFE`) and lines 16..18 (PVD and RTC alarm are out of scope; USB wake-up is added with USB in M6). Only GPIO lines 0..15 have field macros and an API.
   - Flash: half-cycle access (`FLASH_ACR` HLFCYA, low power), mass erase (`FLASH_CR` MER: code running from Flash would erase itself), Flash interrupts (`FLASH_CR` EOPIE/ERRIE: single bank, the CPU stalls during program/erase anyway), and any write to the option bytes (`FLASH_OPTKEYR`, `FLASH_CR` OPTPG/OPTER/OPTWRE). The option bytes are read only, through `FLASH_OBR`/`FLASH_WRPR`; their low-power bits nRST_STOP/nRST_STDBY have no macros.
 
@@ -342,6 +343,37 @@ bit:  6 5 | 4 3 2 1 0
 - **AHB has no RSTR**: `rcc_reset()` with an AHB ID returns `-ERR_NOSYS`.
 - Examples (re-check against RM0008 when writing for real): `RCC_USART1 = RCC_ID(BUS_APB2, 14)`, `RCC_TIM2 = RCC_ID(BUS_APB1, 0)`, `RCC_DMA1 = RCC_ID(BUS_AHB, 0)`.
 - A peripheral without an enable bit (e.g. the RTC uses other bits in BDCR) is handled separately in `rtc.c`, not with this ID.
+
+### 8.4 USART (FINAL)
+
+- One driver for USART1..3 (same register layout). The instance is `usart_id_t`:
+  `USART_ID_1`, `USART_ID_2`, `USART_ID_3`, an index into the driver's tables of register pointers,
+  RCC ids, TX/RX `cfgset`s and kernel clock (PCLK2 for USART1, PCLK1 for USART2/3). An enum, not the
+  register pointer, so callers never see `usart_regs_t`.
+- Configuration is a `usart_cfg_t` whose members are named after the fields they set and take
+  their value macros: `baud` (bit/s), `m` (`USART_CR1_M_8BIT`/`_9BIT`), `pce` (parity on),
+  `ps` (`USART_CR1_PS_EVEN`/`_ODD`), `stop` (`USART_CR2_STOP_1`/`_2`), `te`, `re`.
+  Parity takes the MSB of the frame: 8 data bits with parity need `m = USART_CR1_M_9BIT`, and
+  `m = USART_CR1_M_8BIT` with parity gives 7 data bits (the driver masks the parity bit out of the
+  received byte). 9 data bits without parity are not supported: bytes are `uint8_t`.
+- `usart_config()` checks the baud rate first: `BRR = round(fck / baud)`, with `fck` from
+  `clock_get_pclk1/2()`; a `BRR` below 16 or above 0xFFFF returns `-ERR_INVAL` and touches
+  nothing. It then enables the instance clock, writes CR1 = 0, BRR, CR2, CR3, CR1 and sets `UE`
+  last, and only then configures the TX pin (when `te`) and the RX pin (when `re`) from
+  `chip/pinmap.h`: the enabled transmitter already holds TX high, so the line never glitches low.
+  Call it while the instance is idle.
+- Polling only (M2). `usart_write()` waits for `TXE` before each byte and returns once the last
+  byte is in the data register; it does not wait for `TC`. `usart_read()` waits for `RXNE`, reads
+  `SR` once and then `DR`: that pair also clears `ORE`, `NE`, `FE`, `PE`, so the error flags are
+  taken from the same `SR` read. The byte is always returned; the call returns `-ERR_IO` if one
+  of those flags was set. Waiting for `RXNE` first also avoids the erratum where `PE` sets again
+  after an early clear.
+- Every wait is bounded by a loop count computed in `usart_config()`: 4 frames of 12 bits in HCLK
+  cycles (`4 * 12 * HCLK / baud`). An iteration takes at least one cycle, so the bound lasts at
+  least 4 frame times at any baud rate. A bound that runs out returns `-ERR_TIMEOUT`; for
+  `usart_read()` this means "no byte arrived", so callers poll `usart_get_rxne()` first.
+- `usart_deinit()` waits for `TC` (so the last byte leaves the pin), resets and stops the
+  instance clock, and returns its TX/RX pins to their reset state.
 
 ---
 
