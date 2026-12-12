@@ -62,7 +62,8 @@ CHIP_SRCS = $(CHIP_DIR)/src/startup.c \
             $(CHIP_DIR)/src/gpio.c \
             $(CHIP_DIR)/src/afio.c \
             $(CHIP_DIR)/src/exti.c \
-            $(CHIP_DIR)/src/usart.c
+            $(CHIP_DIR)/src/usart.c \
+            $(CHIP_DIR)/src/tim.c
 
 LIB_SRCS = lib/src/err.c
 
