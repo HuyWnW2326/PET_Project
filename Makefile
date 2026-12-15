@@ -49,7 +49,8 @@ CFLAGS += -include $(CONFIG_H)
 # Sources
 # ---------------------------------------------------------------------------
 
-ARCH_SRCS = $(ARCH_DIR)/src/irq.c \
+ARCH_SRCS = $(ARCH_DIR)/src/critical.c \
+            $(ARCH_DIR)/src/irq.c \
             $(ARCH_DIR)/src/nvic.c \
             $(ARCH_DIR)/src/scb.c \
             $(ARCH_DIR)/src/systick.c
