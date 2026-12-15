@@ -5,12 +5,16 @@
 #include <stdint.h>
 
 #include "arch/critical.h"
+#include "arch/irq.h"
+#include "arch/nvic.h"
 #include "arch/reg.h"
 #include "chip/afio.h"
 #include "chip/clock.h"
+#include "chip/dma.h"
 #include "chip/gpio.h"
 #include "chip/hardware/i2c_regs.h"
 #include "chip/i2c.h"
+#include "chip/irq.h"
 #include "chip/pinmap.h"
 #include "chip/rcc.h"
 #include "lib/err.h"
@@ -31,20 +35,53 @@
 #define I2C_CLEAR_PULSES    9U
 #define I2C_CLEAR_HZ        100000UL /* 100 kHz */
 #define I2C_SR1_ERR_MSK     (I2C_SR1_BERR_MSK | I2C_SR1_ARLO_MSK | I2C_SR1_AF_MSK)
+#define I2C_DMA_NDT_MAX     0xFFFFUL
+
+typedef enum
+{
+    I2C_PHASE_IDLE,
+    I2C_PHASE_SB_W,   /* START sent, write address next */
+    I2C_PHASE_ADDR_W, /* write address sent */
+    I2C_PHASE_DATA_W, /* data bytes on BTF */
+    I2C_PHASE_SB_R,   /* repeated START sent, read address next */
+    I2C_PHASE_ADDR_R, /* read address sent */
+    I2C_PHASE_RX1,    /* single byte on RxNE */
+    I2C_PHASE_DMA_R   /* bytes by DMA */
+} i2c_phase_t;
 
 typedef struct
 {
+    volatile bool busy;
+    volatile i2c_phase_t phase;
+    uint32_t addr_byte;
+    const uint8_t *wbuf;
+    size_t wlen;
+    size_t widx;
+    uint8_t *rbuf;
+    size_t rlen;
+    i2c_cb_t cb;
+    void *arg;
+} i2c_xfer_t;
+
+typedef struct
+{
+    bool configured;
+    bool dmaen;
     uint32_t cr2;
     uint32_t ccr;
     uint32_t trise;
-    uint32_t timeout;  /* loop bound; 0 until i2c_config() */
+    uint32_t timeout;  /* loop bound */
     uint32_t half_bit; /* bus clear: delay loops for half an SCL period */
+    i2c_xfer_t xfer;
 } i2c_state_t;
 
 static i2c_regs_t *const g_i2c_ports[I2C_NINST] = {I2C1, I2C2};
 static const uint32_t g_i2c_rcc_ids[I2C_NINST]  = {RCC_I2C1, RCC_I2C2};
 static const uint32_t g_i2c_scl_pins[I2C_NINST] = {GPIO_I2C1_SCL, GPIO_I2C2_SCL};
 static const uint32_t g_i2c_sda_pins[I2C_NINST] = {GPIO_I2C1_SDA, GPIO_I2C2_SDA};
+static const int g_i2c_ev_irqs[I2C_NINST]       = {IRQ_I2C1_EV, IRQ_I2C2_EV};
+static const int g_i2c_er_irqs[I2C_NINST]       = {IRQ_I2C1_ER, IRQ_I2C2_ER};
+static const dma_ch_t g_i2c_rx_chs[I2C_NINST]   = {DMA_CH_I2C1_RX, DMA_CH_I2C2_RX};
 
 static i2c_state_t g_i2c_state[I2C_NINST];
 
@@ -130,6 +167,17 @@ static int i2c_wait_clear(const volatile uint32_t *reg, uint32_t mask, uint32_t 
         }
     }
     return -ERR_TIMEOUT;
+}
+
+/* The STOP of the previous transfer may still be on its way. */
+static int i2c_wait_idle(i2c_regs_t *regs, const i2c_state_t *state)
+{
+    if ((i2c_wait_clear(&regs->CR1, I2C_CR1_STOP_MSK, state->timeout) != 0) ||
+        (i2c_wait_clear(&regs->SR2, I2C_SR2_BUSY_MSK, state->timeout) != 0))
+    {
+        return -ERR_BUSY;
+    }
+    return 0;
 }
 
 /* Wait for one of flags in SR1. An error flag ends the wait: AF gives -ERR_NODEV, which the
@@ -331,6 +379,224 @@ static int i2c_end(i2c_regs_t *regs, const i2c_state_t *state, int ret)
     return ret;
 }
 
+/* One CR1 write: no CR1 write is allowed after it until the hardware clears STOP. */
+static void i2c_set_stop(i2c_regs_t *regs)
+{
+    reg_modify32(&regs->CR1, I2C_CR1_ACK_MSK | I2C_CR1_POS_MSK | I2C_CR1_STOP_MSK,
+                 I2C_CR1_STOP_MSK);
+}
+
+static void i2c_finish(i2c_id_t id, int ret)
+{
+    i2c_state_t *state = &g_i2c_state[id];
+    i2c_xfer_t *xfer   = &state->xfer;
+    i2c_cb_t cb        = xfer->cb;
+    void *arg          = xfer->arg;
+
+    reg_write32(&g_i2c_ports[id]->CR2, state->cr2);
+    if (state->dmaen)
+    {
+        dma_stop(g_i2c_rx_chs[id]);
+    }
+    xfer->phase = I2C_PHASE_IDLE;
+    xfer->busy  = false;
+    cb(id, ret, arg);
+}
+
+static int i2c_ev_isr(int irq, void *arg)
+{
+    i2c_id_t id        = (i2c_id_t)(uintptr_t)arg;
+    i2c_regs_t *regs   = g_i2c_ports[id];
+    i2c_state_t *state = &g_i2c_state[id];
+    i2c_xfer_t *xfer   = &state->xfer;
+    uint32_t sr1       = reg_read32(&regs->SR1);
+    uint32_t primask;
+
+    (void)irq;
+
+    /* A flag that is not the awaited one (BTF until a repeated START leaves) is left alone. */
+    switch (xfer->phase)
+    {
+    case I2C_PHASE_SB_W:
+    case I2C_PHASE_SB_R:
+        if ((sr1 & I2C_SR1_SB_MSK) != 0U)
+        {
+            bool rd = xfer->phase == I2C_PHASE_SB_R;
+
+            /* The SR1 read above and this DR write clear SB. */
+            reg_write32(&regs->DR, xfer->addr_byte | (rd ? 1U : 0U));
+            xfer->phase = rd ? I2C_PHASE_ADDR_R : I2C_PHASE_ADDR_W;
+        }
+        break;
+
+    case I2C_PHASE_ADDR_W:
+        if ((sr1 & I2C_SR1_ADDR_MSK) != 0U)
+        {
+            (void)reg_read32(&regs->SR2);
+            if (xfer->wlen == 0U)
+            {
+                i2c_set_stop(regs);
+                i2c_finish(id, 0);
+            }
+            else
+            {
+                reg_write32(&regs->DR, xfer->wbuf[0]);
+                xfer->widx  = 1U;
+                xfer->phase = I2C_PHASE_DATA_W;
+            }
+        }
+        break;
+
+    case I2C_PHASE_DATA_W:
+        if ((sr1 & I2C_SR1_BTF_MSK) != 0U)
+        {
+            if (xfer->widx < xfer->wlen)
+            {
+                reg_write32(&regs->DR, xfer->wbuf[xfer->widx]);
+                xfer->widx++;
+            }
+            else if (xfer->rlen != 0U)
+            {
+                reg_set_bits32(&regs->CR1, I2C_CR1_START_MSK);
+                xfer->phase = I2C_PHASE_SB_R;
+            }
+            else
+            {
+                i2c_set_stop(regs);
+                i2c_finish(id, 0);
+            }
+        }
+        break;
+
+    case I2C_PHASE_ADDR_R:
+        if ((sr1 & I2C_SR1_ADDR_MSK) == 0U)
+        {
+            break;
+        }
+        if (xfer->rlen == 1U)
+        {
+            /* ACK is already 0: the only byte gets a NACK. */
+            primask = critical_enter();
+            (void)reg_read32(&regs->SR2);
+            i2c_set_stop(regs);
+            critical_exit(primask);
+            xfer->phase = I2C_PHASE_RX1;
+            reg_set_bits32(&regs->CR2, I2C_CR2_ITBUFEN_MSK);
+        }
+        else
+        {
+            /* DMAEN before ADDR is cleared; the event interrupt stays off until the end. */
+            xfer->phase = I2C_PHASE_DMA_R;
+            reg_write32(&regs->CR2,
+                        state->cr2 | I2C_CR2_ITERREN_MSK | I2C_CR2_DMAEN_MSK | I2C_CR2_LAST_MSK);
+            (void)reg_read32(&regs->SR2);
+        }
+        break;
+
+    case I2C_PHASE_RX1:
+        if ((sr1 & I2C_SR1_RXNE_MSK) != 0U)
+        {
+            xfer->rbuf[0] = (uint8_t)reg_read32(&regs->DR);
+            i2c_finish(id, 0);
+        }
+        break;
+
+    default:
+        break;
+    }
+    return 0;
+}
+
+static int i2c_er_isr(int irq, void *arg)
+{
+    i2c_id_t id        = (i2c_id_t)(uintptr_t)arg;
+    i2c_regs_t *regs   = g_i2c_ports[id];
+    i2c_state_t *state = &g_i2c_state[id];
+    i2c_phase_t phase  = state->xfer.phase;
+    uint32_t sr1       = reg_read32(&regs->SR1);
+
+    (void)irq;
+
+    if (phase == I2C_PHASE_IDLE)
+    {
+        /* Error flags are rc_w0: writing 0 clears them all. */
+        reg_write32(&regs->SR1, 0U);
+        return 0;
+    }
+
+    if ((sr1 & (I2C_SR1_ERR_MSK & ~I2C_SR1_AF_MSK)) == 0U)
+    {
+        bool addr = (phase == I2C_PHASE_ADDR_W) || (phase == I2C_PHASE_ADDR_R);
+
+        reg_write32(&regs->SR1, ~I2C_SR1_AF_MSK);
+        i2c_set_stop(regs);
+        i2c_finish(id, addr ? -ERR_NODEV : -ERR_IO);
+        return 0;
+    }
+
+    /* Bus error, arbitration lost or any other flag: the state machine is unknown. */
+    i2c_init_regs(regs, state);
+    i2c_finish(id, -ERR_IO);
+    return 0;
+}
+
+static void i2c_dma_rx_isr(dma_ch_t ch, dma_evt_t evt, void *arg)
+{
+    i2c_id_t id        = (i2c_id_t)(uintptr_t)arg;
+    i2c_regs_t *regs   = g_i2c_ports[id];
+    i2c_state_t *state = &g_i2c_state[id];
+
+    (void)ch;
+
+    if (state->xfer.phase != I2C_PHASE_DMA_R)
+    {
+        return;
+    }
+
+    /* LAST has already NACKed the last byte. */
+    if (evt == DMA_EVT_TC)
+    {
+        i2c_set_stop(regs);
+        i2c_finish(id, 0);
+        return;
+    }
+    i2c_init_regs(regs, state);
+    i2c_finish(id, -ERR_IO);
+}
+
+static void i2c_config_dma(i2c_id_t id, bool dmaen)
+{
+    i2c_state_t *state = &g_i2c_state[id];
+    dma_ch_t ch        = g_i2c_rx_chs[id];
+
+    if (!dmaen)
+    {
+        if (state->dmaen)
+        {
+            dma_deinit(ch);
+        }
+        return;
+    }
+
+    /* 16-bit reads of DR: the I2C registers take 16- or 32-bit accesses. */
+    const dma_cfg_t cfg = {.dir   = DMA_CCR_DIR_FROM_PERIPH,
+                           .psize = DMA_CCR_PSIZE_16BIT,
+                           .msize = DMA_CCR_MSIZE_8BIT,
+                           .pl    = DMA_CCR_PL_VERY_HIGH,
+                           .minc  = true};
+
+    dma_config(ch, &cfg);
+    if (!state->dmaen)
+    {
+        int ret = dma_attach(ch, DMA_EVT_TC, i2c_dma_rx_isr, (void *)(uintptr_t)id);
+
+        BSP_ASSERT(ret == 0);
+        ret = dma_attach(ch, DMA_EVT_TE, i2c_dma_rx_isr, (void *)(uintptr_t)id);
+        BSP_ASSERT(ret == 0);
+        (void)ret;
+    }
+}
+
 int i2c_config(i2c_id_t id, const i2c_cfg_t *cfg)
 {
     i2c_regs_t *regs   = i2c_get_regs(id);
@@ -339,6 +605,7 @@ int i2c_config(i2c_id_t id, const i2c_cfg_t *cfg)
     BSP_ASSERT(cfg != NULL);
     BSP_ASSERT(cfg->speed != 0U);
     BSP_ASSERT(cfg->duty <= I2C_CCR_DUTY_16_9);
+    BSP_ASSERT(!state->xfer.busy);
     /* PB5 carries the I2C1 SMBA signal whenever I2C1 is clocked. */
     BSP_ASSERT((id != I2C_ID_1) || ((AFIO_SPI1_REMAP == 0) && (AFIO_TIM3_REMAP != 2)));
 
@@ -374,6 +641,22 @@ int i2c_config(i2c_id_t id, const i2c_cfg_t *cfg)
     rcc_enable(g_i2c_rcc_ids[id]);
     reg_write32(&regs->CR1, 0U);
 
+    i2c_config_dma(id, cfg->dmaen);
+    state->dmaen = cfg->dmaen;
+
+    if (!state->configured)
+    {
+        int ret = irq_attach(g_i2c_ev_irqs[id], i2c_ev_isr, (void *)(uintptr_t)id);
+
+        BSP_ASSERT(ret == 0);
+        ret = irq_attach(g_i2c_er_irqs[id], i2c_er_isr, (void *)(uintptr_t)id);
+        BSP_ASSERT(ret == 0);
+        (void)ret;
+        nvic_enable_irq(g_i2c_ev_irqs[id]);
+        nvic_enable_irq(g_i2c_er_irqs[id]);
+        state->configured = true;
+    }
+
     int ret = i2c_clear_bus(id, state);
 
     gpio_config(g_i2c_scl_pins[id]);
@@ -392,9 +675,20 @@ void i2c_deinit(i2c_id_t id)
     i2c_regs_t *regs   = i2c_get_regs(id);
     i2c_state_t *state = &g_i2c_state[id];
 
-    if (state->timeout == 0U)
+    if (!state->configured)
     {
         return;
+    }
+
+    i2c_stop(id);
+    nvic_disable_irq(g_i2c_ev_irqs[id]);
+    nvic_disable_irq(g_i2c_er_irqs[id]);
+    irq_detach(g_i2c_ev_irqs[id]);
+    irq_detach(g_i2c_er_irqs[id]);
+    if (state->dmaen)
+    {
+        dma_deinit(g_i2c_rx_chs[id]);
+        state->dmaen = false;
     }
 
     reg_write32(&regs->CR1, 0U);
@@ -407,7 +701,8 @@ void i2c_deinit(i2c_id_t id)
     (void)ret;
     rcc_disable(g_i2c_rcc_ids[id]);
 
-    state->timeout = 0U;
+    state->timeout    = 0U;
+    state->configured = false;
 }
 
 int i2c_write(i2c_id_t id, uint8_t addr, const void *buf, size_t len)
@@ -418,8 +713,9 @@ int i2c_write(i2c_id_t id, uint8_t addr, const void *buf, size_t len)
     BSP_ASSERT(state->timeout != 0U);
     BSP_ASSERT(addr <= I2C_ADDR_MAX);
     BSP_ASSERT((buf != NULL) || (len == 0U));
+    BSP_ASSERT(!state->xfer.busy);
 
-    if ((reg_read32(&regs->SR2) & I2C_SR2_BUSY_MSK) != 0U)
+    if (i2c_wait_idle(regs, state) != 0)
     {
         return -ERR_BUSY;
     }
@@ -448,8 +744,9 @@ int i2c_read(i2c_id_t id, uint8_t addr, const void *wbuf, size_t wlen, void *rbu
     BSP_ASSERT(addr <= I2C_ADDR_MAX);
     BSP_ASSERT((wbuf != NULL) || (wlen == 0U));
     BSP_ASSERT((rbuf != NULL) && (rlen != 0U));
+    BSP_ASSERT(!state->xfer.busy);
 
-    if ((reg_read32(&regs->SR2) & I2C_SR2_BUSY_MSK) != 0U)
+    if (i2c_wait_idle(regs, state) != 0)
     {
         return -ERR_BUSY;
     }
@@ -468,4 +765,90 @@ int i2c_read(i2c_id_t id, uint8_t addr, const void *wbuf, size_t wlen, void *rbu
         ret = i2c_receive(regs, state, ((uint32_t)addr << 1) | 1U, rbuf, rlen);
     }
     return i2c_end(regs, state, ret);
+}
+
+static int i2c_xfer_start(i2c_id_t id, uint8_t addr, const void *wbuf, size_t wlen, void *rbuf,
+                          size_t rlen, i2c_cb_t cb, void *arg)
+{
+    i2c_regs_t *regs   = i2c_get_regs(id);
+    i2c_state_t *state = &g_i2c_state[id];
+    i2c_xfer_t *xfer   = &state->xfer;
+
+    BSP_ASSERT(state->configured);
+    BSP_ASSERT(addr <= I2C_ADDR_MAX);
+    BSP_ASSERT(cb != NULL);
+
+    uint32_t primask = critical_enter();
+    bool busy        = xfer->busy;
+
+    xfer->busy = true;
+    critical_exit(primask);
+
+    if (busy)
+    {
+        return -ERR_BUSY;
+    }
+    if (i2c_wait_idle(regs, state) != 0)
+    {
+        xfer->busy = false;
+        return -ERR_BUSY;
+    }
+
+    xfer->addr_byte = (uint32_t)addr << 1;
+    xfer->wbuf      = wbuf;
+    xfer->wlen      = wlen;
+    xfer->widx      = 0U;
+    xfer->rbuf      = rbuf;
+    xfer->rlen      = rlen;
+    xfer->cb        = cb;
+    xfer->arg       = arg;
+    xfer->phase     = ((wlen != 0U) || (rlen == 0U)) ? I2C_PHASE_SB_W : I2C_PHASE_SB_R;
+
+    /* The channel waits for DMAEN, set on ADDR. */
+    if (rlen >= 2U)
+    {
+        dma_start(g_i2c_rx_chs[id], (uintptr_t)&regs->DR, (uintptr_t)rbuf, (uint32_t)rlen);
+    }
+    reg_modify32(&regs->CR1, I2C_CR1_POS_MSK | I2C_CR1_ACK_MSK,
+                 (rlen >= 2U) ? I2C_CR1_ACK_MSK : 0U);
+    reg_write32(&regs->CR2, state->cr2 | I2C_CR2_ITEVTEN_MSK | I2C_CR2_ITERREN_MSK);
+    reg_set_bits32(&regs->CR1, I2C_CR1_START_MSK);
+    return 0;
+}
+
+int i2c_write_start(i2c_id_t id, uint8_t addr, const void *buf, size_t len, i2c_cb_t cb, void *arg)
+{
+    BSP_ASSERT((buf != NULL) || (len == 0U));
+    return i2c_xfer_start(id, addr, buf, len, NULL, 0U, cb, arg);
+}
+
+int i2c_read_start(i2c_id_t id, uint8_t addr, const void *wbuf, size_t wlen, void *rbuf,
+                   size_t rlen, i2c_cb_t cb, void *arg)
+{
+    BSP_ASSERT((uint32_t)id < I2C_NINST);
+    BSP_ASSERT((wbuf != NULL) || (wlen == 0U));
+    BSP_ASSERT((rbuf != NULL) && (rlen != 0U) && (rlen <= I2C_DMA_NDT_MAX));
+    BSP_ASSERT((rlen == 1U) || g_i2c_state[id].dmaen);
+    return i2c_xfer_start(id, addr, wbuf, wlen, rbuf, rlen, cb, arg);
+}
+
+void i2c_stop(i2c_id_t id)
+{
+    i2c_regs_t *regs   = i2c_get_regs(id);
+    i2c_state_t *state = &g_i2c_state[id];
+
+    /* Masked, so no vector of this instance runs halfway through. */
+    uint32_t primask = critical_enter();
+
+    if (state->xfer.busy)
+    {
+        if (state->dmaen)
+        {
+            dma_stop(g_i2c_rx_chs[id]);
+        }
+        i2c_init_regs(regs, state);
+        state->xfer.phase = I2C_PHASE_IDLE;
+        state->xfer.busy  = false;
+    }
+    critical_exit(primask);
 }
