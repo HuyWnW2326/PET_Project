@@ -38,16 +38,6 @@ SECTIONS
         . = ALIGN(4);
     } > FLASH
 
-    .ARM.extab :
-    {
-        *(.ARM.extab* .gnu.linkonce.armextab.*)
-    } > FLASH
-
-    .ARM.exidx :
-    {
-        *(.ARM.exidx* .gnu.linkonce.armexidx.*)
-    } > FLASH
-
     _sidata = LOADADDR(.data);
 
     /* .data runs in RAM (VMA) but is stored in Flash (LMA). */
@@ -79,4 +69,11 @@ SECTIONS
         . = . + _min_stack_size;
         . = ALIGN(8);
     } > RAM
+
+    /* C only, no unwinding: drops the unwind tables libgcc helpers bring along. */
+    /DISCARD/ :
+    {
+        *(.ARM.extab* .gnu.linkonce.armextab.*)
+        *(.ARM.exidx* .gnu.linkonce.armexidx.*)
+    }
 }

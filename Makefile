@@ -1,7 +1,7 @@
 # Makefile - STM32F103C8T6 BSP (Cortex-M3, bare metal)
 #
-# Current scope: compile all sources into build/**/*.o and clean.
-# Linking and flashing are not handled yet.
+# Builds the application named by APP (app/$(APP)/) with the BSP into
+# build/$(APP).elf, .bin and .map. Flashing is not handled yet.
 
 # ---------------------------------------------------------------------------
 # Tools
@@ -21,6 +21,8 @@ BUILD_DIR = build
 
 ARCH_DIR = arch/arm/cortex-m3
 CHIP_DIR = chip/stm32f103
+
+APP ?= blinky
 
 # Headers are included with their namespace: "arch/nvic.h", "chip/irq.h", "lib/err.h".
 INCLUDES = -I$(ARCH_DIR)/include \
@@ -44,6 +46,13 @@ CFLAGS += -ffreestanding -fno-common
 CFLAGS += -ffunction-sections -fdata-sections
 CFLAGS += -MMD -MP
 CFLAGS += -include $(CONFIG_H)
+
+LDSCRIPT = $(CHIP_DIR)/ld/stm32f103c8.ld
+
+# No C library: the BSP brings its own startup; libgcc supplies the division helpers.
+LDFLAGS  = $(ARCH_FLAGS) -nostdlib -T $(LDSCRIPT)
+LDFLAGS += -Wl,--gc-sections -Wl,-Map=$(BUILD_DIR)/$(APP).map -Wl,--print-memory-usage
+LDLIBS   = -lgcc
 
 # ---------------------------------------------------------------------------
 # Sources
@@ -70,9 +79,19 @@ CHIP_SRCS = $(CHIP_DIR)/src/startup.c \
 
 LIB_SRCS = lib/src/err.c
 
-SRCS = $(ARCH_SRCS) $(CHIP_SRCS) $(LIB_SRCS)
+APP_SRCS_blinky = app/blinky/main.c
+
+APP_SRCS = $(APP_SRCS_$(APP))
+ifeq ($(APP_SRCS),)
+$(error unknown APP '$(APP)')
+endif
+
+SRCS = $(ARCH_SRCS) $(CHIP_SRCS) $(LIB_SRCS) $(APP_SRCS)
 OBJS = $(SRCS:%.c=$(BUILD_DIR)/%.o)
 DEPS = $(OBJS:.o=.d)
+
+ELF = $(BUILD_DIR)/$(APP).elf
+BIN = $(BUILD_DIR)/$(APP).bin
 
 # ---------------------------------------------------------------------------
 # Rules
@@ -80,7 +99,14 @@ DEPS = $(OBJS:.o=.d)
 
 .PHONY: all clean
 
-all: $(OBJS)
+all: $(BIN)
+	$(SIZE) $(ELF)
+
+$(ELF): $(OBJS) $(LDSCRIPT)
+	$(CC) $(LDFLAGS) $(OBJS) $(LDLIBS) -o $@
+
+$(BIN): $(ELF)
+	$(OBJCOPY) -O binary $< $@
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
